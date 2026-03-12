@@ -1,0 +1,50 @@
+name: Build Windows EXE
+
+on:
+    push:
+        tags:
+            - 'v*'
+    workflow_dispatch:
+
+jobs:
+    build-windows:
+        runs-on: windows-latest
+
+        steps:
+            -   name: Checkout
+                uses: actions/checkout@v4
+
+            -   name: Setup .NET
+                uses: actions/setup-dotnet@v4
+                with:
+                    dotnet-version: 10.0.x
+
+            -   name: Restore dependencies
+                run: dotnet restore
+
+            # Build the game client first (no RID so output lands in
+            # bin\Release\net10.0\ — exactly where the launcher's
+            # CopyClientOutput MSBuild target expects it).
+            # Running on windows-latest ensures native NuGet assets
+            # (Silk.NET, SFML.Audio, ImGui) are resolved for win-x64.
+            -   name: Build Client
+                run: dotnet build BetaSharp.Client/BetaSharp.Client.csproj --configuration Release --no-restore
+
+            # Publish the launcher as a self-contained AOT win-x64 exe.
+            # The CopyClientOutputPublish MSBuild target fires after Publish
+            # and copies the client binaries into $(PublishDir)Client\.
+            -   name: Publish Launcher (AOT, win-x64)
+                run: >
+                    dotnet publish BetaSharp.Launcher/BetaSharp.Launcher.csproj
+                    --configuration Release
+                    --runtime win-x64
+                    --self-contained
+                    --no-restore
+                    --output ./output
+
+            -   name: Upload artifact
+                uses: actions/upload-artifact@v4
+                with:
+                    name: BetaSharp-Windows-x64
+                    path: ./output/
+                    retention-days: 30
