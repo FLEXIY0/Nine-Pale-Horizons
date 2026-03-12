@@ -22,6 +22,11 @@ public readonly struct LightType : IEquatable<LightType>
         return lightValue == other.lightValue;
     }
 
+    public override int GetHashCode()
+    {
+        return lightValue.GetHashCode();
+    }
+
     public static bool operator ==(LightType left, LightType right)
     {
         return left.Equals(right);
