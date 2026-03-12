@@ -1,37 +1,19 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class EntityDestroyS2CPacket : Packet
+public class EntityDestroyS2CPacket() : PacketBaseEntity(PacketId.EntityDestroyS2C)
 {
-    public int entityId;
 
-    public EntityDestroyS2CPacket()
+    public static EntityDestroyS2CPacket Get(int entityId)
     {
-    }
-
-    public EntityDestroyS2CPacket(int id)
-    {
-        entityId = id;
-    }
-
-    public override void Read(DataInputStream stream)
-    {
-        entityId = stream.readInt();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(entityId);
+        var p = Get<EntityDestroyS2CPacket>(PacketId.EntityDestroyS2C);
+        p.EntityId = entityId;
+        return p;
     }
 
     public override void Apply(NetHandler handler)
     {
         handler.onEntityDestroy(this);
-    }
-
-    public override int Size()
-    {
-        return 4;
     }
 }

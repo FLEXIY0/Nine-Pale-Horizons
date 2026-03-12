@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using BetaSharp.Entities;
 using BetaSharp.Network;
 using BetaSharp.Network.Packets;
@@ -7,8 +8,6 @@ using BetaSharp.Server.Internal;
 using BetaSharp.Util.Maths;
 using BetaSharp.Worlds;
 using java.lang;
-using java.net;
-using java.util.logging;
 using Microsoft.Extensions.Logging;
 using Exception = System.Exception;
 
@@ -19,7 +18,7 @@ public class ServerLoginNetworkHandler : NetHandler
     private static JavaRandom random = new();
     public Connection connection;
     public bool closed;
-    private MinecraftServer server;
+    private BetaSharpServer server;
     private int loginTicks;
     private string username;
     private LoginHelloPacket loginPacket;
@@ -27,19 +26,17 @@ public class ServerLoginNetworkHandler : NetHandler
 
     private readonly ILogger<ServerLoginNetworkHandler> _logger = Log.Instance.For<ServerLoginNetworkHandler>();
 
-    public ServerLoginNetworkHandler(MinecraftServer server, Socket socket, string name)
+    public ServerLoginNetworkHandler(BetaSharpServer server, Socket socket, string name)
     {
         this.server = server;
         connection = new Connection(socket, name, this);
-        connection.lag = 0;
     }
 
-    public ServerLoginNetworkHandler(MinecraftServer server, Connection connection)
+    public ServerLoginNetworkHandler(BetaSharpServer server, Connection connection)
     {
         this.server = server;
         this.connection = connection;
         connection.setNetworkHandler(this);
-        connection.lag = 0;
     }
 
     public void tick()
@@ -65,7 +62,7 @@ public class ServerLoginNetworkHandler : NetHandler
         try
         {
             _logger.LogInformation($"Disconnecting {getConnectionInfo()}: {reason}");
-            connection.sendPacket(new DisconnectPacket(reason));
+            connection.sendPacket(DisconnectPacket.Get(reason));
             connection.disconnect();
             closed = true;
         }
@@ -96,7 +93,7 @@ public class ServerLoginNetworkHandler : NetHandler
         }
         if (packet.worldSeed == LoginHelloPacket.BETASHARP_CLIENT_SIGNATURE)
         {
-            // This is a BetaSharp client. We can use this for future protocol extensions.
+            connection.betaSharpClient = true;
         }
 
         username = packet.username;
@@ -138,13 +135,14 @@ public class ServerLoginNetworkHandler : NetHandler
             Vec3i var4 = var3.getSpawnPos();
             ServerPlayNetworkHandler handler = new ServerPlayNetworkHandler(server, connection, ent);
             handler.sendPacket(new LoginHelloPacket("", ent.id, var3.getSeed(), (sbyte)var3.dimension.Id));
-            handler.sendPacket(new PlayerSpawnPositionS2CPacket(var4.X, var4.Y, var4.Z));
+            handler.sendPacket(PlayerSpawnPositionS2CPacket.Get(var4.X, var4.Y, var4.Z));
             server.playerManager.sendWorldInfo(ent, var3);
-            server.playerManager.sendToAll(new ChatMessagePacket("§e" + ent.name + " joined the game."));
+            server.playerManager.sendToAll(PlayerConnectionUpdateS2CPacket.Get(ent.id, PlayerConnectionUpdateS2CPacket.ConnectionUpdateType.Join, ent.name));
+            server.playerManager.sendToAll(ChatMessagePacket.Get("§e" + ent.name + " joined the game."));
             server.playerManager.addPlayer(ent);
             handler.teleport(ent.x, ent.y, ent.z, ent.yaw, ent.pitch);
             server.connections.AddConnection(handler);
-            handler.sendPacket(new WorldTimeUpdateS2CPacket(var3.getTime()));
+            handler.sendPacket(WorldTimeUpdateS2CPacket.Get(var3.getTime()));
             ent.initScreenHandler();
         }
 
@@ -164,8 +162,11 @@ public class ServerLoginNetworkHandler : NetHandler
 
     public string getConnectionInfo()
     {
-        if (connection.getAddress() == null) return "Internal";
-        return username != null ? username + " [" + connection.getAddress()!.toString() + "]" : connection.getAddress()!.toString();
+        var endPoint = connection.getAddress();
+
+        if (endPoint == null) return "Internal";
+
+        return !string.IsNullOrWhiteSpace(username) ? username : endPoint.ToString();
     }
 
     public override bool isServerSide()

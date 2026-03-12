@@ -1,9 +1,10 @@
 using BetaSharp.Server.Network;
+using BetaSharp.Worlds;
 using Microsoft.Extensions.Logging;
 
 namespace BetaSharp.Server.Internal;
 
-public class InternalServer : MinecraftServer
+public class InternalServer : BetaSharpServer
 {
     private readonly string _worldPath;
     private readonly Lock _difficultyLock = new();
@@ -12,7 +13,7 @@ public class InternalServer : MinecraftServer
 
     private int _lastDifficulty;
 
-    public InternalServer(string worldPath, string levelName, string seed, int viewDistance, int initialDifficulty) : base(new InternalServerConfiguration(levelName, seed, viewDistance))
+    public InternalServer(string worldPath, string levelName, WorldSettings settings, int viewDistance, int initialDifficulty) : base(new InternalServerConfiguration(levelName, settings.TerrainType.Name, settings.Seed.ToString(), settings.GeneratorOptions, viewDistance))
     {
         _worldPath = worldPath;
         logHelp = false;
@@ -83,7 +84,7 @@ public class InternalServer : MinecraftServer
                     _ => "Unknown"
                 };
 
-                playerManager?.sendToAll(new BetaSharp.Network.Packets.Play.ChatMessagePacket($"Difficulty set to {difficultyName}"));
+                playerManager?.sendToAll(BetaSharp.Network.Packets.Play.ChatMessagePacket.Get($"Difficulty set to {difficultyName}"));
             }
         }
     }

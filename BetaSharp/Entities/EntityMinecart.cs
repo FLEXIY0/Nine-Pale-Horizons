@@ -63,9 +63,6 @@ public class EntityMinecart : Entity, IInventory
         return false;
     }
 
-    protected override void initDataTracker()
-    {
-    }
 
     public override Box? getCollisionAgainstShape(Entity entity)
     {
@@ -936,7 +933,7 @@ public class EntityMinecart : Entity, IInventory
         }
     }
 
-    public void setStack(int slotIndex, ItemStack itemStack)
+    public void setStack(int slotIndex, ItemStack? itemStack)
     {
         cargoItems[slotIndex] = itemStack;
         if (itemStack != null && itemStack.count > getMaxCountPerStack())

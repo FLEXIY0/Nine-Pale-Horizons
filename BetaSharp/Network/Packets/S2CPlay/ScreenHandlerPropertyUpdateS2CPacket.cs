@@ -1,22 +1,20 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class ScreenHandlerPropertyUpdateS2CPacket : Packet
+public class ScreenHandlerPropertyUpdateS2CPacket() : Packet(PacketId.ScreenHandlerPropertyUpdateS2C)
 {
     public int syncId;
     public int propertyId;
     public int value;
 
-    public ScreenHandlerPropertyUpdateS2CPacket()
+    public static ScreenHandlerPropertyUpdateS2CPacket Get(int syncId, int propertyId, int value)
     {
-    }
-
-    public ScreenHandlerPropertyUpdateS2CPacket(int syncId, int propertyId, int value)
-    {
-        this.syncId = syncId;
-        this.propertyId = propertyId;
-        this.value = value;
+        var p = Get<ScreenHandlerPropertyUpdateS2CPacket>(PacketId.ScreenHandlerPropertyUpdateS2C);
+        p.syncId = syncId;
+        p.propertyId = propertyId;
+        p.value = value;
+        return p;
     }
 
     public override void Apply(NetHandler handler)
@@ -24,18 +22,18 @@ public class ScreenHandlerPropertyUpdateS2CPacket : Packet
         handler.onScreenHandlerPropertyUpdate(this);
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
-        syncId = (sbyte)stream.readByte();
-        propertyId = stream.readShort();
-        value = stream.readShort();
+        syncId = (sbyte)stream.ReadByte();
+        propertyId = stream.ReadShort();
+        value = stream.ReadShort();
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        stream.writeByte(syncId);
-        stream.writeShort(propertyId);
-        stream.writeShort(value);
+        stream.WriteByte((byte)syncId);
+        stream.WriteShort((short)propertyId);
+        stream.WriteShort((short)value);
     }
 
     public override int Size()

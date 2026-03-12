@@ -3,11 +3,12 @@ using BetaSharp.Entities;
 using BetaSharp.Items;
 using BetaSharp.Network.Packets;
 using BetaSharp.Network.Packets.S2CPlay;
+using BetaSharp.Util;
 using BetaSharp.Util.Maths;
 
 namespace BetaSharp.Server.Entities;
 
-public class EntityTrackerEntry
+internal class EntityTrackerEntry
 {
     public Entity currentTrackedEntity;
     public int trackedDistance;
@@ -78,27 +79,27 @@ public class EntityTrackerEntry
             int var8 = var3 - lastY;
             int var9 = var4 - lastZ;
             object? var10 = null;
-            bool var11 = java.lang.Math.abs(var2) >= 8 || java.lang.Math.abs(var3) >= 8 || java.lang.Math.abs(var4) >= 8;
-            bool var12 = java.lang.Math.abs(var5 - lastYaw) >= 8 || java.lang.Math.abs(var6 - lastPitch) >= 8;
+            bool var11 = Math.Abs(var2) >= 8 || Math.Abs(var3) >= 8 || Math.Abs(var4) >= 8;
+            bool var12 = Math.Abs(var5 - lastYaw) >= 8 || Math.Abs(var6 - lastPitch) >= 8;
             if (var7 < -128 || var7 >= 128 || var8 < -128 || var8 >= 128 || var9 < -128 || var9 >= 128 || ticksSinceLastDismount > 400)
             {
                 ticksSinceLastDismount = 0;
                 currentTrackedEntity.x = var2 / 32.0;
                 currentTrackedEntity.y = var3 / 32.0;
                 currentTrackedEntity.z = var4 / 32.0;
-                var10 = new EntityPositionS2CPacket(currentTrackedEntity.id, var2, var3, var4, (byte)var5, (byte)var6);
+                var10 = EntityPositionS2CPacket.Get(currentTrackedEntity.id, var2, var3, var4, (byte)var5, (byte)var6);
             }
             else if (var11 && var12)
             {
-                var10 = new EntityRotateAndMoveRelativeS2CPacket(currentTrackedEntity.id, (byte)var7, (byte)var8, (byte)var9, (byte)var5, (byte)var6);
+                var10 = EntityRotateAndMoveRelativeS2CPacket.Get(currentTrackedEntity.id, (byte)var7, (byte)var8, (byte)var9, (byte)var5, (byte)var6);
             }
             else if (var11)
             {
-                var10 = new EntityMoveRelativeS2CPacket(currentTrackedEntity.id, (byte)var7, (byte)var8, (byte)var9);
+                var10 = EntityMoveRelativeS2CPacket.Get(currentTrackedEntity.id, (byte)var7, (byte)var8, (byte)var9);
             }
             else if (var12)
             {
-                var10 = new EntityRotateS2CPacket(currentTrackedEntity.id, (byte)var5, (byte)var6);
+                var10 = EntityRotateS2CPacket.Get(currentTrackedEntity.id, (byte)var5, (byte)var6);
             }
 
             if (alwaysUpdateVelocity)
@@ -117,7 +118,7 @@ public class EntityTrackerEntry
                     velocityX = currentTrackedEntity.velocityX;
                     velocityY = currentTrackedEntity.velocityY;
                     velocityZ = currentTrackedEntity.velocityZ;
-                    sendToListeners(new EntityVelocityUpdateS2CPacket(currentTrackedEntity.id, velocityX, velocityY, velocityZ));
+                    sendToListeners(EntityVelocityUpdateS2CPacket.Get(currentTrackedEntity.id, velocityX, velocityY, velocityZ));
                 }
             }
 
@@ -126,10 +127,12 @@ public class EntityTrackerEntry
                 sendToListeners((Packet)var10);
             }
 
-            DataWatcher var23 = currentTrackedEntity.getDataWatcher();
-            if (var23.dirty)
+            DataSynchronizer dataSync = currentTrackedEntity.DataSynchronizer;
+            if (dataSync.Dirty)
             {
-                sendToAround(new EntityTrackerUpdateS2CPacket(currentTrackedEntity.id, var23));
+                var stream = new MemoryStream();
+                dataSync.WriteChanges(stream);
+                sendToAround(EntityTrackerUpdateS2CPacket.Get(currentTrackedEntity.id, stream.ToArray()));
             }
 
             if (var11)
@@ -148,7 +151,7 @@ public class EntityTrackerEntry
 
         if (currentTrackedEntity.velocityModified)
         {
-            sendToAround(new EntityVelocityUpdateS2CPacket(currentTrackedEntity));
+            sendToAround(EntityVelocityUpdateS2CPacket.Get(currentTrackedEntity));
             currentTrackedEntity.velocityModified = false;
         }
     }
@@ -159,36 +162,38 @@ public class EntityTrackerEntry
         {
             player.networkHandler.sendPacket(packet);
         }
+        packet.Return();
     }
 
     public void sendToAround(Packet packet)
     {
-        sendToListeners(packet);
+        foreach (var p in listeners)
+        {
+            p.networkHandler.sendPacket(packet);
+        }
         if (currentTrackedEntity is ServerPlayerEntity entity)
         {
             entity.networkHandler.sendPacket(packet);
         }
+        packet.Return();
     }
 
     public void notifyEntityRemoved()
     {
-        sendToListeners(new EntityDestroyS2CPacket(currentTrackedEntity.id));
+        sendToListeners(EntityDestroyS2CPacket.Get(currentTrackedEntity.id));
     }
 
     public void notifyEntityRemoved(ServerPlayerEntity player)
     {
-        if (listeners.Contains(player))
-        {
-            listeners.Remove(player);
-        }
+        listeners.Remove(player);
     }
 
     public void updateListener(ServerPlayerEntity player)
     {
         if (player != currentTrackedEntity)
         {
-            double var2 = player.x - lastX / 32;
-            double var4 = player.z - lastZ / 32;
+            double var2 = player.x - lastX / 32.0;
+            double var4 = player.z - lastZ / 32.0;
             if (var2 >= -trackedDistance && var2 <= trackedDistance && var4 >= -trackedDistance && var4 <= trackedDistance)
             {
                 if (!listeners.Contains(player))
@@ -199,7 +204,7 @@ public class EntityTrackerEntry
                     {
                         player.networkHandler
                             .sendPacket(
-                                new EntityVelocityUpdateS2CPacket(
+                                EntityVelocityUpdateS2CPacket.Get(
                                     currentTrackedEntity.id,
                                     currentTrackedEntity.velocityX,
                                     currentTrackedEntity.velocityY,
@@ -213,7 +218,7 @@ public class EntityTrackerEntry
                     {
                         for (int var7 = 0; var7 < var6.Length; var7++)
                         {
-                            player.networkHandler.sendPacket(new EntityEquipmentUpdateS2CPacket(currentTrackedEntity.id, var7, var6[var7]));
+                            player.networkHandler.sendPacket(EntityEquipmentUpdateS2CPacket.Get(currentTrackedEntity.id, var7, var6[var7]));
                         }
                     }
 
@@ -223,7 +228,7 @@ public class EntityTrackerEntry
                         {
                             player.networkHandler
                                 .sendPacket(
-                                    new PlayerSleepUpdateS2CPacket(
+                                    PlayerSleepUpdateS2CPacket.Get(
                                         currentTrackedEntity,
                                         0,
                                         MathHelper.Floor(currentTrackedEntity.x),
@@ -235,10 +240,9 @@ public class EntityTrackerEntry
                     }
                 }
             }
-            else if (listeners.Contains(player))
+            else if (listeners.Remove(player))
             {
-                listeners.Remove(player);
-                player.networkHandler.sendPacket(new EntityDestroyS2CPacket(currentTrackedEntity.id));
+                player.networkHandler.sendPacket(EntityDestroyS2CPacket.Get(currentTrackedEntity.id));
             }
         }
     }
@@ -253,17 +257,17 @@ public class EntityTrackerEntry
 
     private Packet createAddEntityPacket()
     {
-        if (currentTrackedEntity is EntityItem var6)
+        if (currentTrackedEntity is EntityItem item)
         {
-            ItemEntitySpawnS2CPacket var7 = new(var6);
-            var6.x = var7.x / 32.0;
-            var6.y = var7.y / 32.0;
-            var6.z = var7.z / 32.0;
+            var var7 = ItemEntitySpawnS2CPacket.Get(item);
+            item.x = var7.x / 32.0;
+            item.y = var7.y / 32.0;
+            item.z = var7.z / 32.0;
             return var7;
         }
         else if (currentTrackedEntity is ServerPlayerEntity p)
         {
-            return new PlayerSpawnS2CPacket(p);
+            return PlayerSpawnS2CPacket.Get(p);
         }
         else
         {
@@ -271,58 +275,57 @@ public class EntityTrackerEntry
             {
                 if (var1.type == 0)
                 {
-                    return new EntitySpawnS2CPacket(currentTrackedEntity, 10);
+                    return EntitySpawnS2CPacket.Get(currentTrackedEntity, 10);
                 }
 
                 if (var1.type == 1)
                 {
-                    return new EntitySpawnS2CPacket(currentTrackedEntity, 11);
+                    return EntitySpawnS2CPacket.Get(currentTrackedEntity, 11);
                 }
 
                 if (var1.type == 2)
                 {
-                    return new EntitySpawnS2CPacket(currentTrackedEntity, 12);
+                    return EntitySpawnS2CPacket.Get(currentTrackedEntity, 12);
                 }
             }
 
             if (currentTrackedEntity is EntityBoat)
             {
-                return new EntitySpawnS2CPacket(currentTrackedEntity, 1);
+                return EntitySpawnS2CPacket.Get(currentTrackedEntity, 1);
             }
             else if (currentTrackedEntity is SpawnableEntity)
             {
-                return new LivingEntitySpawnS2CPacket((EntityLiving)currentTrackedEntity);
+                return LivingEntitySpawnS2CPacket.Get((EntityLiving)currentTrackedEntity);
             }
             else if (currentTrackedEntity is EntityFish)
             {
-                return new EntitySpawnS2CPacket(currentTrackedEntity, 90);
+                return EntitySpawnS2CPacket.Get(currentTrackedEntity, 90);
             }
             else if (currentTrackedEntity is EntityArrow arrow)
             {
-                EntityLiving var5 = arrow.owner;
-                return new EntitySpawnS2CPacket(currentTrackedEntity, 60, var5 != null ? var5.id : currentTrackedEntity.id);
+                EntityLiving arrowOwner = arrow.owner;
+                return EntitySpawnS2CPacket.Get(currentTrackedEntity, 60, arrowOwner != null ? arrowOwner.id : currentTrackedEntity.id);
             }
             else if (currentTrackedEntity is EntitySnowball)
             {
-                return new EntitySpawnS2CPacket(currentTrackedEntity, 61);
+                return EntitySpawnS2CPacket.Get(currentTrackedEntity, 61);
             }
-            else if (currentTrackedEntity is EntityFireball var4)
+            else if (currentTrackedEntity is EntityFireball fireball)
             {
-                EntitySpawnS2CPacket var2 = new(currentTrackedEntity, 63, ((EntityFireball)currentTrackedEntity).owner.id)
-                {
-                    velocityX = (int)(var4.powerX * 8000.0),
-                    velocityY = (int)(var4.powerY * 8000.0),
-                    velocityZ = (int)(var4.powerZ * 8000.0)
-                };
-                return var2;
+                var packet = EntitySpawnS2CPacket.Get(fireball, 63, fireball.owner.id);
+                packet.velocityX = (int)(fireball.powerX * 8000.0);
+                packet.velocityY = (int)(fireball.powerY * 8000.0);
+                packet.velocityZ = (int)(fireball.powerZ * 8000.0);
+
+                return packet;
             }
             else if (currentTrackedEntity is EntityEgg)
             {
-                return new EntitySpawnS2CPacket(currentTrackedEntity, 62);
+                return EntitySpawnS2CPacket.Get(currentTrackedEntity, 62);
             }
             else if (currentTrackedEntity is EntityTNTPrimed)
             {
-                return new EntitySpawnS2CPacket(currentTrackedEntity, 50);
+                return EntitySpawnS2CPacket.Get(currentTrackedEntity, 50);
             }
             else
             {
@@ -330,18 +333,18 @@ public class EntityTrackerEntry
                 {
                     if (var3.blockId == Block.Sand.id)
                     {
-                        return new EntitySpawnS2CPacket(currentTrackedEntity, 70);
+                        return EntitySpawnS2CPacket.Get(currentTrackedEntity, 70);
                     }
 
                     if (var3.blockId == Block.Gravel.id)
                     {
-                        return new EntitySpawnS2CPacket(currentTrackedEntity, 71);
+                        return EntitySpawnS2CPacket.Get(currentTrackedEntity, 71);
                     }
                 }
 
                 if (currentTrackedEntity is EntityPainting painting)
                 {
-                    return new PaintingEntitySpawnS2CPacket(painting);
+                    return PaintingEntitySpawnS2CPacket.Get(painting);
                 }
                 else
                 {
@@ -353,10 +356,9 @@ public class EntityTrackerEntry
 
     public void removeListener(ServerPlayerEntity player)
     {
-        if (listeners.Contains(player))
+        if (listeners.Remove(player))
         {
-            listeners.Remove(player);
-            player.networkHandler.sendPacket(new EntityDestroyS2CPacket(currentTrackedEntity.id));
+            player.networkHandler.sendPacket(EntityDestroyS2CPacket.Get(currentTrackedEntity.id));
         }
     }
 }

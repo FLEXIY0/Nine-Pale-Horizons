@@ -15,7 +15,7 @@ namespace BetaSharp.Server;
 public class PlayerManager
 {
     public List<ServerPlayerEntity> players = [];
-    private readonly MinecraftServer _server;
+    private readonly BetaSharpServer _server;
     private readonly ChunkMap[] _chunkMaps;
     private readonly int _maxPlayerCount;
     protected readonly HashSet<string> bannedPlayers = [];
@@ -26,7 +26,7 @@ public class PlayerManager
     private readonly bool _whitelistEnabled;
     private volatile int _pendingViewDistance = -1;
 
-    public PlayerManager(MinecraftServer server)
+    public PlayerManager(BetaSharpServer server)
     {
         _chunkMaps = new ChunkMap[2];
         _server = server;
@@ -44,8 +44,8 @@ public class PlayerManager
 
     public void updatePlayerAfterDimensionChange(ServerPlayerEntity player)
     {
-        _chunkMaps[0].removePlayer(player);
-        _chunkMaps[1].removePlayer(player);
+        // Removal from the source chunk map is handled by sendPlayerToDimension before coordinate scaling.
+        player.activeChunks.Clear();
         GetChunkMap(player.dimensionId).addPlayer(player);
         ServerWorld var2 = _server.getWorld(player.dimensionId);
         var2.chunkCache.LoadChunk((int)player.x >> 4, (int)player.z >> 4);
@@ -77,7 +77,7 @@ public class PlayerManager
         ServerWorld var2 = _server.getWorld(player.dimensionId);
         var2.chunkCache.LoadChunk((int)player.x >> 4, (int)player.z >> 4);
 
-        while (var2.getEntityCollisions(player, player.boundingBox).Count != 0)
+        while (var2.GetEntityCollisions(player, player.boundingBox).Count != 0)
         {
             player.setPosition(player.x, player.y + 1.0, player.z);
         }
@@ -113,7 +113,8 @@ public class PlayerManager
         }
         else
         {
-            string var3 = loginNetworkHandler.connection.getAddress().toString();
+            // TODO: This does not work with IPEndpoint's ToString
+            string var3 = loginNetworkHandler.connection.getAddress().ToString();
             var3 = var3.Substring(var3.IndexOf("/") + 1);
             var3 = var3.Substring(0, var3.IndexOf(":"));
             if (bannedIps.Contains(var3))
@@ -151,7 +152,7 @@ public class PlayerManager
         _server.getWorld(player.dimensionId).serverRemove(player);
         Vec3i? var3 = player.getSpawnPos();
         player.dimensionId = dimensionId;
-        ServerPlayerEntity var4 = new(
+        ServerPlayerEntity serverPlayer = new(
             _server, _server.getWorld(player.dimensionId), player.name, new ServerPlayerInteractionManager(_server.getWorld(player.dimensionId))
         )
         {
@@ -164,32 +165,31 @@ public class PlayerManager
             Vec3i? var6 = EntityPlayer.findRespawnPosition(_server.getWorld(player.dimensionId), var3);
             if (var6 is (int x2, int y2, int z2))
             {
-                var4.setPositionAndAnglesKeepPrevAngles(x2 + 0.5F, y2 + 0.1F, z2 + 0.5F, 0.0F, 0.0F);
-                var4.setSpawnPos(var3);
+                serverPlayer.setPositionAndAnglesKeepPrevAngles(x2 + 0.5F, y2 + 0.1F, z2 + 0.5F, 0.0F, 0.0F);
+                serverPlayer.setSpawnPos(var3);
 
             }
             else
             {
-                var4.networkHandler.sendPacket(new GameStateChangeS2CPacket(0));
+                serverPlayer.networkHandler.sendPacket(GameStateChangeS2CPacket.Get(0));
             }
         }
 
-        var5.chunkCache.LoadChunk((int)var4.x >> 4, (int)var4.z >> 4);
+        var5.chunkCache.LoadChunk((int)serverPlayer.x >> 4, (int)serverPlayer.z >> 4);
 
-        while (var5.getEntityCollisions(var4, var4.boundingBox).Count != 0)
+        while (var5.GetEntityCollisions(serverPlayer, serverPlayer.boundingBox).Count != 0)
         {
-            var4.setPosition(var4.x, var4.y + 1.0, var4.z);
+            serverPlayer.setPosition(serverPlayer.x, serverPlayer.y + 1.0, serverPlayer.z);
         }
 
-        var4.networkHandler.sendPacket(new PlayerRespawnPacket((sbyte)var4.dimensionId));
-        var4.networkHandler.teleport(var4.x, var4.y, var4.z, var4.yaw, var4.pitch);
-        sendWorldInfo(var4, var5);
-        GetChunkMap(var4.dimensionId).addPlayer(var4);
-        var5.SpawnEntity(var4);
-        players.Add(var4);
-        var4.initScreenHandler();
-        var4.m_41544513();
-        return var4;
+        serverPlayer.networkHandler.sendPacket(PlayerRespawnPacket.Get((sbyte)serverPlayer.dimensionId));
+        serverPlayer.networkHandler.teleport(serverPlayer.x, serverPlayer.y, serverPlayer.z, serverPlayer.yaw, serverPlayer.pitch);
+        sendWorldInfo(serverPlayer, var5);
+        GetChunkMap(serverPlayer.dimensionId).addPlayer(serverPlayer);
+        var5.SpawnEntity(serverPlayer);
+        players.Add(serverPlayer);
+        serverPlayer.initScreenHandler();
+        return serverPlayer;
     }
 
     public void changePlayerDimension(ServerPlayerEntity player)
@@ -209,7 +209,8 @@ public class PlayerManager
 
     public void sendPlayerToDimension(ServerPlayerEntity player, int targetDim)
     {
-        ServerWorld currentWorld = _server.getWorld(player.dimensionId);
+        int sourceDim = player.dimensionId;
+        ServerWorld currentWorld = _server.getWorld(sourceDim);
         ServerWorld targetWorld = _server.getWorld(targetDim);
 
         if (targetWorld == null)
@@ -217,8 +218,12 @@ public class PlayerManager
             return;
         }
 
+        // Remove from source chunk map NOW, while player.x/z are still in
+        // source-dimension space.
+        GetChunkMap(sourceDim).removePlayer(player);
+
         player.dimensionId = targetDim;
-        player.networkHandler.sendPacket(new PlayerRespawnPacket((sbyte)player.dimensionId));
+        player.networkHandler.sendPacket(PlayerRespawnPacket.Get((sbyte)player.dimensionId));
         currentWorld.serverRemove(player);
         player.dead = false;
         double x = player.x;
@@ -254,6 +259,10 @@ public class PlayerManager
             targetWorld.chunkCache.forceLoad = true;
             new PortalForcer().MoveToPortal(targetWorld, player);
             targetWorld.chunkCache.forceLoad = false;
+
+            // Fully drain lighting updates generated during portal chunk
+            // creation before the chunks are queued for the client.
+            while (targetWorld.doLightingUpdates()) { }
         }
 
         updatePlayerAfterDimensionChange(player);
@@ -291,6 +300,7 @@ public class PlayerManager
             ServerPlayerEntity var3 = players[var2];
             var3.networkHandler.sendPacket(packet);
         }
+        packet.Return();
     }
 
     public void sendToDimension(Packet packet, int dimensionId)
@@ -303,23 +313,12 @@ public class PlayerManager
                 var4.networkHandler.sendPacket(packet);
             }
         }
+        packet.Return();
     }
 
     public string getPlayerList()
     {
-        string var1 = "";
-
-        for (int var2 = 0; var2 < players.Count; var2++)
-        {
-            if (var2 > 0)
-            {
-                var1 += ", ";
-            }
-
-            var1 += players[var2].name;
-        }
-
-        return var1;
+        return string.Join(", ", players.ConvertAll(p => p.name));
     }
 
     public void banPlayer(string name)
@@ -420,7 +419,7 @@ public class PlayerManager
         ServerPlayerEntity var3 = getPlayer(name);
         if (var3 != null)
         {
-            var3.networkHandler.sendPacket(new ChatMessagePacket(message));
+            var3.networkHandler.sendPacket(ChatMessagePacket.Get(message));
         }
     }
 
@@ -445,20 +444,23 @@ public class PlayerManager
                 }
             }
         }
+        packet.Return();
     }
 
     public void broadcast(string message)
     {
-        ChatMessagePacket var2 = new(message);
+        var chatMessagePacket = ChatMessagePacket.Get(message);
 
         for (int var3 = 0; var3 < players.Count; var3++)
         {
             ServerPlayerEntity var4 = players[var3];
             if (isOperator(var4.name))
             {
-                var4.networkHandler.sendPacket(var2);
+                var4.networkHandler.sendPacket(chatMessagePacket);
             }
         }
+
+        chatMessagePacket.Return();
     }
 
     public bool sendPacket(string player, Packet packet)
@@ -471,6 +473,7 @@ public class PlayerManager
         }
         else
         {
+            packet.Return();
             return false;
         }
     }
@@ -511,10 +514,10 @@ public class PlayerManager
 
     public void sendWorldInfo(ServerPlayerEntity player, ServerWorld world)
     {
-        player.networkHandler.sendPacket(new WorldTimeUpdateS2CPacket(world.getTime()));
+        player.networkHandler.sendPacket(WorldTimeUpdateS2CPacket.Get(world.getTime()));
         if (world.isRaining())
         {
-            player.networkHandler.sendPacket(new GameStateChangeS2CPacket(1));
+            player.networkHandler.sendPacket(GameStateChangeS2CPacket.Get(1));
         }
     }
 

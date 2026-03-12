@@ -1,3 +1,4 @@
+using BetaSharp.Client.Input;
 using BetaSharp.Client.Options;
 
 namespace BetaSharp.Client.Guis;
@@ -51,7 +52,7 @@ public class GuiControls : GuiScreen
         switch (button.Id)
         {
             case ButtonDone:
-                mc.displayGuiScreen(_parentScreen);
+                Game.displayGuiScreen(_parentScreen);
                 break;
             case InvertMouseId:
                 _options.InvertMouseOption.Toggle();
@@ -79,7 +80,15 @@ public class GuiControls : GuiScreen
         }
         else
         {
-            base.KeyTyped(eventChar, eventKey);
+            if (eventKey == Keyboard.KEY_ESCAPE || eventKey == Keyboard.KEY_NONE)
+            {
+                Game.options.SaveOptions();
+                Game.displayGuiScreen(_parentScreen);
+            }
+            else
+            {
+                base.KeyTyped(eventChar, eventKey);
+            }
         }
 
     }
@@ -87,12 +96,12 @@ public class GuiControls : GuiScreen
     public override void Render(int mouseX, int mouseY, float partialTicks)
     {
         DrawDefaultBackground();
-        DrawCenteredString(FontRenderer, _screenTitle, Width / 2, 20, 0xFFFFFF);
+        DrawCenteredString(FontRenderer, _screenTitle, Width / 2, 20, Color.White);
         int leftX = getLeftColumnX();
 
         for (int i = 0; i < _options.KeyBindings.Length; ++i)
         {
-            DrawString(FontRenderer, _options.GetKeyBindingDescription(i), leftX + i % 2 * 160 + 70 + 6, Height / 6 + 24 * (i >> 1) + 7, 0xFFFFFFFF);
+            DrawString(FontRenderer, _options.GetKeyBindingDescription(i), leftX + i % 2 * 160 + 70 + 6, Height / 6 + 24 * (i >> 1) + 7, Color.White);
         }
 
         base.Render(mouseX, mouseY, partialTicks);

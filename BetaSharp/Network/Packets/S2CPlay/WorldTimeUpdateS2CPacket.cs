@@ -1,28 +1,26 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class WorldTimeUpdateS2CPacket : Packet
+public class WorldTimeUpdateS2CPacket() : Packet(PacketId.WorldTimeUpdateS2C)
 {
     public long time;
 
-    public WorldTimeUpdateS2CPacket()
+    public static WorldTimeUpdateS2CPacket Get(long time)
     {
+        var p = Get<WorldTimeUpdateS2CPacket>(PacketId.WorldTimeUpdateS2C);
+        p.time = time;
+        return p;
     }
 
-    public WorldTimeUpdateS2CPacket(long time)
+    public override void Read(NetworkStream stream)
     {
-        this.time = time;
+        time = stream.ReadLong();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        time = stream.readLong();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeLong(time);
+        stream.WriteLong(time);
     }
 
     public override void Apply(NetHandler handler)

@@ -1,29 +1,27 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class GameStateChangeS2CPacket : Packet
+public class GameStateChangeS2CPacket() : Packet(PacketId.GameStateChangeS2C)
 {
     public static readonly string[] REASONS = ["tile.bed.notValid", null, null];
     public int reason;
 
-    public GameStateChangeS2CPacket()
+    public static GameStateChangeS2CPacket Get(int reason)
     {
+        var p = Get<GameStateChangeS2CPacket>(PacketId.GameStateChangeS2C);
+        p.reason = reason;
+        return p;
     }
 
-    public GameStateChangeS2CPacket(int reason)
+    public override void Read(NetworkStream stream)
     {
-        this.reason = reason;
+        reason = (sbyte)stream.ReadByte();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        reason = (sbyte)stream.readByte();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeByte(reason);
+        stream.WriteByte((byte)reason);
     }
 
     public override void Apply(NetHandler handler)

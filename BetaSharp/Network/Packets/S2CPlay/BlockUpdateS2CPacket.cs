@@ -1,9 +1,9 @@
+using System.Net.Sockets;
 using BetaSharp.Worlds;
-using java.io;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class BlockUpdateS2CPacket : Packet
+public class BlockUpdateS2CPacket() : Packet(PacketId.BlockUpdateS2C)
 {
     public int x;
     public int y;
@@ -11,37 +11,33 @@ public class BlockUpdateS2CPacket : Packet
     public int blockRawId;
     public int blockMetadata;
 
-    public BlockUpdateS2CPacket()
+    public static BlockUpdateS2CPacket Get(int x, int y, int z, World world)
     {
-        WorldPacket = false;
+        var p = Get<BlockUpdateS2CPacket>(PacketId.BlockUpdateS2C);
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.blockRawId = world.getBlockId(x, y, z);
+        p.blockMetadata = world.getBlockMeta(x, y, z);
+        return p;
     }
 
-    public BlockUpdateS2CPacket(int x, int y, int z, World world)
+    public override void Read(NetworkStream stream)
     {
-        WorldPacket = false;
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        blockRawId = world.getBlockId(x, y, z);
-        blockMetadata = world.getBlockMeta(x, y, z);
+        x = stream.ReadInt();
+        y = stream.ReadByte();
+        z = stream.ReadInt();
+        blockRawId = stream.ReadByte();
+        blockMetadata = stream.ReadByte();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        x = stream.readInt();
-        y = stream.read();
-        z = stream.readInt();
-        blockRawId = stream.read();
-        blockMetadata = stream.read();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(x);
-        stream.write(y);
-        stream.writeInt(z);
-        stream.write(blockRawId);
-        stream.write(blockMetadata);
+        stream.WriteInt(x);
+        stream.WriteByte((byte)y);
+        stream.WriteInt(z);
+        stream.WriteByte((byte)blockRawId);
+        stream.WriteByte((byte)blockMetadata);
     }
 
     public override void Apply(NetHandler handler)

@@ -1,42 +1,39 @@
+using System.Net.Sockets;
 using BetaSharp.Entities;
-using java.io;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class EntityVehicleSetS2CPacket : Packet
+public class EntityVehicleSetS2CPacket() : PacketBaseEntity(PacketId.EntityVehicleSetS2C)
 {
-    public int entityId;
-    public int vehicleEntityId;
+    public int VehicleEntityId;
 
-    public EntityVehicleSetS2CPacket()
+    public static EntityVehicleSetS2CPacket Get(Entity entity, Entity vehicle)
     {
+        var p = Get<EntityVehicleSetS2CPacket>(PacketId.EntityVehicleSetS2C);
+        p.EntityId = entity.id;
+        p.VehicleEntityId = vehicle != null ? vehicle.id : -1;
+        return p;
     }
 
-    public EntityVehicleSetS2CPacket(Entity entity, Entity vehicle)
+    public override void Read(NetworkStream stream)
     {
-        entityId = entity.id;
-        vehicleEntityId = vehicle != null ? vehicle.id : -1;
+        base.Read(stream);
+        VehicleEntityId = stream.ReadInt();
     }
 
-    public override int Size()
+    public override void Write(NetworkStream stream)
     {
-        return 8;
-    }
-
-    public override void Read(DataInputStream stream)
-    {
-        entityId = stream.readInt();
-        vehicleEntityId = stream.readInt();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(entityId);
-        stream.writeInt(vehicleEntityId);
+        base.Write(stream);
+        stream.WriteInt(VehicleEntityId);
     }
 
     public override void Apply(NetHandler handler)
     {
         handler.onEntityVehicleSet(this);
+    }
+
+    public override int Size()
+    {
+        return PacketBaseEntitySize + 4;
     }
 }

@@ -1,21 +1,22 @@
 using BetaSharp.Client.Input;
 using BetaSharp.Client.Rendering.Core;
+using BetaSharp.Client.Rendering.Core.OpenGL;
 using BetaSharp.Client.Rendering.Items;
 using BetaSharp.Inventorys;
 using BetaSharp.Items;
 using BetaSharp.Screens;
 using BetaSharp.Screens.Slots;
-using Silk.NET.OpenGL.Legacy;
 
 namespace BetaSharp.Client.Guis;
 
 public abstract class GuiContainer : GuiScreen
 {
 
-    private static readonly ItemRenderer _itemRenderer = new();
+    private static readonly ItemRenderer s_itemRenderer = new();
     protected int _xSize = 176;
     protected int _ySize = 166;
     public ScreenHandler InventorySlots;
+    protected Slot? _hoveredSlot;
 
     public override bool PausesGame => false;
 
@@ -27,7 +28,7 @@ public abstract class GuiContainer : GuiScreen
     public override void InitGui()
     {
         base.InitGui();
-        mc.player.currentScreenHandler = InventorySlots;
+        Game.player.currentScreenHandler = InventorySlots;
     }
 
     public override void Render(int mouseX, int mouseY, float partialTicks)
@@ -49,28 +50,28 @@ public abstract class GuiContainer : GuiScreen
         GLManager.GL.Color4(1.0F, 1.0F, 1.0F, 1.0F);
         GLManager.GL.Enable(GLEnum.RescaleNormal);
 
-        Slot hoveredSlot = null;
+        _hoveredSlot = null;
 
 
-        for (int i = 0; i < InventorySlots.slots.size(); ++i)
+        for (int i = 0; i < InventorySlots.Slots.Count; ++i)
         {
-            Slot slot = (Slot)InventorySlots.slots.get(i);
+            Slot slot = InventorySlots.Slots[i];
             DrawSlotInventory(slot);
             if (GetIsMouseOverSlot(slot, mouseX, mouseY))
             {
-                hoveredSlot = slot;
+                _hoveredSlot = slot;
 
                 GLManager.GL.Disable(GLEnum.Lighting);
                 GLManager.GL.Disable(GLEnum.DepthTest);
                 int sx = slot.xDisplayPosition;
                 int sy = slot.yDisplayPosition;
-                DrawGradientRect(sx, sy, sx + 16, sy + 16, 0x80FFFFFF, 0x80FFFFFF);
+                DrawGradientRect(sx, sy, sx + 16, sy + 16, Color.BackgroundWhiteAlpha, Color.BackgroundWhiteAlpha);
                 GLManager.GL.Enable(GLEnum.Lighting);
                 GLManager.GL.Enable(GLEnum.DepthTest);
             }
         }
 
-        InventoryPlayer playerInv = mc.player.inventory;
+        InventoryPlayer playerInv = Game.player.inventory;
 
         GLManager.GL.Disable(GLEnum.RescaleNormal);
         Lighting.turnOff();
@@ -78,17 +79,17 @@ public abstract class GuiContainer : GuiScreen
         GLManager.GL.Disable(GLEnum.DepthTest);
         DrawGuiContainerForegroundLayer();
 
-        if (playerInv.getCursorStack() == null && hoveredSlot != null && hoveredSlot.hasStack())
+        if (playerInv.getCursorStack() == null && _hoveredSlot != null && _hoveredSlot.hasStack())
         {
-            string itemName = ("" + TranslationStorage.Instance.TranslateNamedKey(hoveredSlot.getStack().getItemName())).Trim();
+            string itemName = ("" + TranslationStorage.Instance.TranslateNamedKey(_hoveredSlot.getStack().getItemName())).Trim();
             if (itemName.Length > 0)
             {
                 int tipX = mouseX - guiLeft + 12;
                 int tipY = mouseY - guiTop - 12;
                 int textWidth = FontRenderer.GetStringWidth(itemName);
 
-                DrawGradientRect(tipX - 3, tipY - 3, tipX + textWidth + 3, tipY + 8 + 3, 0xC0000000, 0xC0000000);
-                FontRenderer.DrawStringWithShadow(itemName, tipX, tipY, 0xFFFFFFFF);
+                DrawGradientRect(tipX - 3, tipY - 3, tipX + textWidth + 3, tipY + 8 + 3, Color.BlackAlphaC0, Color.BlackAlphaC0);
+                FontRenderer.DrawStringWithShadow(itemName, tipX, tipY, Color.White);
             }
         }
 
@@ -104,8 +105,8 @@ public abstract class GuiContainer : GuiScreen
             GLManager.GL.Enable(GLEnum.DepthTest);
 
             GLManager.GL.Translate(0.0F, 0.0F, 32.0F);
-            _itemRenderer.renderItemIntoGUI(FontRenderer, mc.textureManager, playerInv.getCursorStack(), mouseX - guiLeft - 8, mouseY - guiTop - 8);
-            _itemRenderer.renderItemOverlayIntoGUI(FontRenderer, mc.textureManager, playerInv.getCursorStack(), mouseX - guiLeft - 8, mouseY - guiTop - 8);
+            s_itemRenderer.renderItemIntoGUI(FontRenderer, Game.textureManager, playerInv.getCursorStack(), mouseX - guiLeft - 8, mouseY - guiTop - 8);
+            s_itemRenderer.renderItemOverlayIntoGUI(FontRenderer, Game.textureManager, playerInv.getCursorStack(), mouseX - guiLeft - 8, mouseY - guiTop - 8);
 
             Lighting.turnOff();
             GLManager.GL.Disable(GLEnum.Lighting);
@@ -135,22 +136,22 @@ public abstract class GuiContainer : GuiScreen
             if (iconIdx >= 0)
             {
                 GLManager.GL.Disable(GLEnum.Lighting);
-                mc.textureManager.BindTexture(mc.textureManager.GetTextureId("/gui/items.png"));
+                Game.textureManager.BindTexture(Game.textureManager.GetTextureId("/gui/items.png"));
                 DrawTexturedModalRect(x, y, iconIdx % 16 * 16, iconIdx / 16 * 16, 16, 16);
                 GLManager.GL.Enable(GLEnum.Lighting);
                 return;
             }
         }
 
-        _itemRenderer.renderItemIntoGUI(FontRenderer, mc.textureManager, item, x, y);
-        _itemRenderer.renderItemOverlayIntoGUI(FontRenderer, mc.textureManager, item, x, y);
+        s_itemRenderer.renderItemIntoGUI(FontRenderer, Game.textureManager, item, x, y);
+        s_itemRenderer.renderItemOverlayIntoGUI(FontRenderer, Game.textureManager, item, x, y);
     }
 
-    private Slot GetSlotAtPosition(int mouseX, int mouseY)
+    private Slot? GetSlotAtPosition(int mouseX, int mouseY)
     {
-        for (int i = 0; i < InventorySlots.slots.size(); ++i)
+        for (int i = 0; i < InventorySlots.Slots.Count; ++i)
         {
-            Slot slot = (Slot)InventorySlots.slots.get(i);
+            Slot slot = InventorySlots.Slots[i];
             if (GetIsMouseOverSlot(slot, mouseX, mouseY))
             {
                 return slot;
@@ -178,7 +179,7 @@ public abstract class GuiContainer : GuiScreen
         base.MouseClicked(x, y, button);
         if (button == 0 || button == 1)
         {
-            Slot slot = GetSlotAtPosition(x, y);
+            Slot? slot = GetSlotAtPosition(x, y);
             int guiLeft = (Width - _xSize) / 2;
             int guiTop = (Height - _ySize) / 2;
 
@@ -190,28 +191,37 @@ public abstract class GuiContainer : GuiScreen
             if (slotId != -1)
             {
                 bool isShiftClick = slotId != -999 && (Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT));
-                mc.playerController.func_27174_a(InventorySlots.syncId, slotId, button, isShiftClick, mc.player);
+                Game.playerController.func_27174_a(InventorySlots.SyncId, slotId, button, isShiftClick, Game.player);
             }
         }
 
+    }
+
+    protected override void HandleQuickMove(int x, int y)
+    {
+        Slot? slot = GetSlotAtPosition(x, y);
+        if (slot != null)
+        {
+            Game.playerController.func_27174_a(InventorySlots.SyncId, slot.id, 0, true, Game.player);
+        }
     }
 
     protected override void MouseMovedOrUp(int x, int y, int button) { }
 
     protected override void KeyTyped(char eventChar, int eventKey)
     {
-        if (eventKey == Keyboard.KEY_ESCAPE || eventKey == mc.options.KeyBindInventory.keyCode)
+        if (eventKey == Keyboard.KEY_ESCAPE || eventKey == Game.options.KeyBindInventory.keyCode)
         {
-            mc.player.closeHandledScreen();
+            Game.player.closeHandledScreen();
         }
 
     }
 
     public override void OnGuiClosed()
     {
-        if (mc.player != null)
+        if (Game.player != null)
         {
-            mc.playerController.func_20086_a(InventorySlots.syncId, mc.player);
+            Game.playerController.func_20086_a(InventorySlots.SyncId, Game.player);
         }
     }
 
@@ -219,10 +229,97 @@ public abstract class GuiContainer : GuiScreen
     public override void UpdateScreen()
     {
         base.UpdateScreen();
-        if (!mc.player.isAlive() || mc.player.dead)
+        if (!Game.player.isAlive() || Game.player.dead)
         {
-            mc.player.closeHandledScreen();
+            Game.player.closeHandledScreen();
         }
 
+    }
+
+    public override bool HandleDPadNavigation(int dpadX, int dpadY, ref float cursorX, ref float cursorY)
+    {
+        int guiLeft = (Width - _xSize) / 2;
+        int guiTop = (Height - _ySize) / 2;
+
+        ScaledResolution sr = new(Game.options, Game.displayWidth, Game.displayHeight);
+
+        int scaledMouseX = (int)(cursorX * sr.ScaledWidth / Game.displayWidth);
+        int scaledMouseY = (int)(cursorY * sr.ScaledHeight / Game.displayHeight);
+
+        Slot? currentSlot = GetSlotAtPosition(scaledMouseX, scaledMouseY);
+
+        float refX, refY;
+        if (currentSlot != null)
+        {
+            refX = currentSlot.xDisplayPosition + 8;
+            refY = currentSlot.yDisplayPosition + 8;
+        }
+        else
+        {
+            refX = scaledMouseX - guiLeft;
+            refY = scaledMouseY - guiTop;
+        }
+
+        Slot? bestSlot = null;
+        float bestScore = float.MaxValue;
+
+        for (int i = 0; i < InventorySlots.Slots.Count; i++)
+        {
+            Slot slot = InventorySlots.Slots[i];
+            if (slot == currentSlot) continue;
+
+            float slotCenterX = slot.xDisplayPosition + 8;
+            float slotCenterY = slot.yDisplayPosition + 8;
+
+            float dx = slotCenterX - refX;
+            float dy = slotCenterY - refY;
+
+            if (dpadX > 0 && dx <= 0) continue;
+            if (dpadX < 0 && dx >= 0) continue;
+            if (dpadY > 0 && dy <= 0) continue;
+            if (dpadY < 0 && dy >= 0) continue;
+
+            float primaryDist = dpadX != 0 ? Math.Abs(dx) : Math.Abs(dy);
+            float crossDist = dpadX != 0 ? Math.Abs(dy) : Math.Abs(dx);
+            float score = primaryDist + crossDist * 3f;
+
+            if (score < bestScore)
+            {
+                bestScore = score;
+                bestSlot = slot;
+            }
+        }
+
+        if (bestSlot != null)
+        {
+            float targetScaledX = guiLeft + bestSlot.xDisplayPosition + 8;
+            float targetScaledY = guiTop + bestSlot.yDisplayPosition + 8;
+            cursorX = targetScaledX * Game.displayWidth / sr.ScaledWidth;
+            cursorY = targetScaledY * Game.displayHeight / sr.ScaledHeight;
+            return true;
+        }
+
+        return base.HandleDPadNavigation(dpadX, dpadY, ref cursorX, ref cursorY);
+    }
+
+    public override void GetTooltips(List<ActionTip> tips)
+    {
+        if (_hoveredSlot != null)
+        {
+            ItemStack cursorStack = Game.player.inventory.getCursorStack();
+            if (_hoveredSlot.hasStack() || cursorStack != null)
+            {
+                tips.Add(new ActionTip(ControlIcon.A, "Move"));
+            }
+
+            if (_hoveredSlot.hasStack())
+            {
+                tips.Add(new ActionTip(ControlIcon.Y, "Quick Move"));
+                if (_hoveredSlot.getStack().count > 1)
+                {
+                    tips.Add(new ActionTip(ControlIcon.X, "Take Half"));
+                }
+            }
+        }
     }
 }

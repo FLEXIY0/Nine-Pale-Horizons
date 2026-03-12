@@ -5,6 +5,7 @@ using BetaSharp.Client.Entities.FX;
 using BetaSharp.Client.Input;
 using BetaSharp.Client.Options;
 using BetaSharp.Client.Rendering.Core;
+using BetaSharp.Client.Rendering.Core.Textures;
 using BetaSharp.Client.Rendering.Items;
 using BetaSharp.Entities;
 using BetaSharp.Profiling;
@@ -14,14 +15,15 @@ using BetaSharp.Worlds;
 using BetaSharp.Worlds.Biomes;
 using BetaSharp.Worlds.Chunks;
 using Silk.NET.Maths;
-using Silk.NET.OpenGL.Legacy;
+using Silk.NET.OpenGL;
+using GLEnum = BetaSharp.Client.Rendering.Core.OpenGL.GLEnum;
 
 namespace BetaSharp.Client.Rendering;
 
 public class GameRenderer
 {
     private readonly bool _cloudFog = false;
-    private readonly Minecraft _client;
+    private readonly BetaSharp _client;
     private float _viewDistance;
     public HeldItemRenderer itemRenderer;
     public CameraController cameraController;
@@ -30,7 +32,8 @@ public class GameRenderer
     private readonly MouseFilter _mouseFilterXAxis = new();
     private readonly MouseFilter _mouseFilterYAxis = new();
 
-    private long _prevFrameTime = java.lang.System.currentTimeMillis();
+    private long _prevFrameTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+;
     private readonly JavaRandom _random = new();
     private int _rainSoundCounter;
     private readonly float[] _fogColorBuffer = new float[16];
@@ -40,11 +43,11 @@ public class GameRenderer
 
     private readonly Stopwatch _fpsTimer = Stopwatch.StartNew();
 
-    public GameRenderer(Minecraft mc)
+    public GameRenderer(BetaSharp game)
     {
-        _client = mc;
-        itemRenderer = new HeldItemRenderer(mc);
-        cameraController = new CameraController(mc);
+        _client = game;
+        itemRenderer = new HeldItemRenderer(game);
+        cameraController = new CameraController(game);
     }
 
     public void updateCamera()
@@ -89,7 +92,7 @@ public class GameRenderer
                 Vec3D var8 = var6 + var2 * var7;
                 _targetedEntity = null;
                 float var9 = 1.0F;
-                var var10 = _client.world.getEntities(_client.camera, _client.camera.boundingBox.Stretch(var7.x * var2, var7.y * var2, var7.z * var2).Expand((double)var9, (double)var9, (double)var9));
+                List<Entity> var10 = _client.world.getEntities(_client.camera, _client.camera.boundingBox.Stretch(var7.x * var2, var7.y * var2, var7.z * var2).Expand((double)var9, (double)var9, (double)var9));
                 double var11 = 0.0D;
 
                 for (int var13 = 0; var13 < var10.Count; ++var13)
@@ -213,14 +216,16 @@ public class GameRenderer
     {
         if (!Display.isActive())
         {
-            if (java.lang.System.currentTimeMillis() - _prevFrameTime > 500L)
+            if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+ - _prevFrameTime > 500L)
             {
                 _client.displayInGameMenu();
             }
         }
         else
         {
-            _prevFrameTime = java.lang.System.currentTimeMillis();
+            _prevFrameTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+;
         }
 
         if (_client.inGameHasFocus)
@@ -230,6 +235,8 @@ public class GameRenderer
             float var3 = var2 * var2 * var2 * 8.0F;
             float var4 = _client.mouseHelper.DeltaX * var3;
             float var5 = _client.mouseHelper.DeltaY * var3;
+
+            ControllerManager.HandleLook(ref var4, ref var5, var3);
             int var6 = -1;
             if (_client.options.InvertMouse)
             {
@@ -246,16 +253,28 @@ public class GameRenderer
         if (!_client.skipRenderWorld)
         {
             ScaledResolution var13 = new(_client.options, _client.displayWidth, _client.displayHeight);
-            int var14 = var13.ScaledWidth;
-            int var15 = var13.ScaledHeight;
-            int var16 = Mouse.getX() * var14 / _client.displayWidth;
-            int var17 = var15 - Mouse.getY() * var15 / _client.displayHeight - 1;
+            int scaledWidth = var13.ScaledWidth;
+            int scaledHeight = var13.ScaledHeight;
+            int scaledMouseX;
+            int scaledMouseY;
+            if (_client.isControllerMode)
+            {
+                scaledMouseX = (int)(_client.virtualCursorX * scaledWidth / _client.displayWidth);
+                scaledMouseY = (int)(_client.virtualCursorY * scaledHeight / _client.displayHeight);
+            }
+            else
+            {
+                scaledMouseX = Mouse.getX() * scaledWidth / _client.displayWidth;
+                scaledMouseY = scaledHeight - Mouse.getY() * scaledHeight / _client.displayHeight - 1;
+            }
             int var7 = 30 + (int)(_client.options.LimitFramerate * 210.0f);
 
             if (var7 < 240)
             {
                 Display.setVSyncEnabled(false);
             }
+
+            _client.PostProcessManager.Begin();
 
             if (_client.world != null)
             {
@@ -265,7 +284,7 @@ public class GameRenderer
                 Profiler.Start("renderGameOverlay");
                 if (!_client.options.HideGUI || _client.currentScreen != null)
                 {
-                    _client.ingameGUI.renderGameOverlay(tickDelta, _client.currentScreen != null, var16, var17);
+                    _client.ingameGUI.renderGameOverlay(tickDelta, _client.currentScreen != null, scaledMouseX, scaledMouseY);
                 }
                 Profiler.Stop("renderGameOverlay");
             }
@@ -282,12 +301,19 @@ public class GameRenderer
             if (_client.currentScreen != null)
             {
                 GLManager.GL.Clear(ClearBufferMask.DepthBufferBit);
-                _client.currentScreen.Render(var16, var17, tickDelta);
+                _client.currentScreen.Render(scaledMouseX, scaledMouseY, tickDelta);
                 if (_client.currentScreen != null && _client.currentScreen.ParticlesGui != null)
                 {
                     _client.currentScreen.ParticlesGui.render(tickDelta);
                 }
+
+                if (_client.isControllerMode)
+                {
+                    DrawVirtualCursor(scaledMouseX, scaledMouseY);
+                }
             }
+
+            _client.PostProcessManager.End();
 
             if (var7 < 240)
             {
@@ -664,13 +690,46 @@ public class GameRenderer
         GLManager.GL.Translate(0.0F, 0.0F, -2000.0F);
     }
 
+    public void DrawVirtualCursor(int x, int y)
+    {
+        if (_client.isControllerMode)
+        {
+            GLManager.GL.Disable(GLEnum.Lighting);
+            GLManager.GL.Disable(GLEnum.DepthTest);
+            GLManager.GL.Enable(GLEnum.Blend);
+            GLManager.GL.BlendFunc(GLEnum.SrcAlpha, GLEnum.OneMinusSrcAlpha);
+            GLManager.GL.Color4(1.0f, 1.0f, 1.0f, 1.0f);
+
+            TextureHandle textureId = _client.textureManager.GetTextureId("/gui/Pointer.png");
+            _client.textureManager.BindTexture(textureId);
+
+            const int width = 32;
+            const int height = 32;
+
+            x -= width / 2;
+            y -= height / 2;
+
+            const float zLevel = 10.0f;
+            Tessellator tess = Tessellator.instance;
+            tess.startDrawingQuads();
+            tess.addVertexWithUV(x, y + height, zLevel, 0.0, 1.0);
+            tess.addVertexWithUV(x + width, y + height, zLevel, 1.0, 1.0);
+            tess.addVertexWithUV(x + width, y, zLevel, 1.0, 0.0);
+            tess.addVertexWithUV(x, y, zLevel, 0.0, 0.0);
+            tess.draw();
+
+            GLManager.GL.Disable(GLEnum.Blend);
+            GLManager.GL.Enable(GLEnum.DepthTest);
+        }
+    }
+
     private void updateSkyAndFogColors(float tickDelta)
     {
         World var2 = _client.world;
         EntityLiving var3 = _client.camera;
         float var4 = 4.0F / _client.options.renderDistance;
         var4 = System.Math.Clamp(var4, 0.25f, 1.0f);
-        var4 = 1.0F - (float)java.lang.Math.pow((double)var4, 0.25D);
+        var4 = 1.0F - (float)Math.Pow(var4, 0.25D);
         Vector3D<double> var5 = var2.getSkyColor(_client.camera, tickDelta);
         float var6 = (float)var5.X;
         float var7 = (float)var5.Y;

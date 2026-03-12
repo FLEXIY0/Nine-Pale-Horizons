@@ -1,28 +1,26 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.C2SPlay;
 
-public class UpdateSelectedSlotC2SPacket : Packet
+public class UpdateSelectedSlotC2SPacket() : Packet(PacketId.UpdateSelectedSlotC2S)
 {
     public int selectedSlot;
 
-    public UpdateSelectedSlotC2SPacket()
+    public static UpdateSelectedSlotC2SPacket Get(int selectedSlot)
     {
+        var p = Get<UpdateSelectedSlotC2SPacket>(PacketId.UpdateSelectedSlotC2S);
+        p.selectedSlot = selectedSlot;
+        return p;
     }
 
-    public UpdateSelectedSlotC2SPacket(int selectedSlot)
+    public override void Read(NetworkStream stream)
     {
-        this.selectedSlot = selectedSlot;
+        selectedSlot = stream.ReadShort();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        selectedSlot = stream.readShort();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeShort(selectedSlot);
+        stream.WriteShort((short)selectedSlot);
     }
 
     public override void Apply(NetHandler handler)

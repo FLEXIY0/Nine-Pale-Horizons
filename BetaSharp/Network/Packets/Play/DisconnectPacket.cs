@@ -1,28 +1,27 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.Play;
 
-public class DisconnectPacket : Packet
+public class DisconnectPacket() : Packet(PacketId.Disconnect)
 {
     public string reason;
 
-    public DisconnectPacket()
+    public static DisconnectPacket Get(string reason)
     {
+        var p = Get<DisconnectPacket>(PacketId.Disconnect);
+        p.reason = reason;
+        return p;
     }
 
-    public DisconnectPacket(string reason)
+    public override void Read(NetworkStream stream)
     {
-        this.reason = reason;
+        reason = stream.ReadLongString(100);
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        reason = ReadString(stream, 100);
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        WriteString(reason, stream);
+        // TODO: should have a index for common responses
+        stream.WriteLongString(reason);
     }
 
     public override void Apply(NetHandler handler)

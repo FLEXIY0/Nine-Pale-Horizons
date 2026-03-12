@@ -30,7 +30,7 @@ public class GuiDownloadTerrain : GuiScreen
         ++_tickCounter;
         if (_tickCounter % 20 == 0)
         {
-            _networkHandler.addToSendQueue(new KeepAlivePacket());
+            _networkHandler.addToSendQueue(KeepAlivePacket.Get());
         }
 
         if (_networkHandler != null)
@@ -48,7 +48,7 @@ public class GuiDownloadTerrain : GuiScreen
     {
         DrawBackground(0);
         TranslationStorage translations = TranslationStorage.Instance;
-        DrawCenteredString(FontRenderer, translations.TranslateKey("multiplayer.downloadingTerrain"), Width / 2, Height / 2 - 50, 0xFFFFFF);
+        DrawCenteredString(FontRenderer, translations.TranslateKey("multiplayer.downloadingTerrain"), Width / 2, Height / 2 - 50, Color.White);
         base.Render(mouseX, mouseY, partialTicks);
     }
 }

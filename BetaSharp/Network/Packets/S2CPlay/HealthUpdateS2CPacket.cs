@@ -1,28 +1,26 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class HealthUpdateS2CPacket : Packet
+public class HealthUpdateS2CPacket() : Packet(PacketId.HealthUpdateS2C)
 {
     public int healthMP;
 
-    public HealthUpdateS2CPacket()
+    public static HealthUpdateS2CPacket Get(int health)
     {
+        var p = Get<HealthUpdateS2CPacket>(PacketId.HealthUpdateS2C);
+        p.healthMP = health;
+        return p;
     }
 
-    public HealthUpdateS2CPacket(int health)
+    public override void Read(NetworkStream stream)
     {
-        healthMP = health;
+        healthMP = stream.ReadShort();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        healthMP = stream.readShort();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeShort(healthMP);
+        stream.WriteShort((short)healthMP);
     }
 
     public override void Apply(NetHandler handler)

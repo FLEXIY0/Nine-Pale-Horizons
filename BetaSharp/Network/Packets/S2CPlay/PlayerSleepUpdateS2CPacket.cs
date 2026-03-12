@@ -1,9 +1,9 @@
+using System.Net.Sockets;
 using BetaSharp.Entities;
-using java.io;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class PlayerSleepUpdateS2CPacket : Packet
+public class PlayerSleepUpdateS2CPacket() : Packet(PacketId.PlayerSleepUpdateS2C)
 {
     public int id;
     public int x;
@@ -11,35 +11,33 @@ public class PlayerSleepUpdateS2CPacket : Packet
     public int z;
     public int status;
 
-    public PlayerSleepUpdateS2CPacket()
+    public static PlayerSleepUpdateS2CPacket Get(Entity player, int status, int x, int y, int z)
     {
+        var p = Get<PlayerSleepUpdateS2CPacket>(PacketId.PlayerSleepUpdateS2C);
+        p.status = status;
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.id = player.id;
+        return p;
     }
 
-    public PlayerSleepUpdateS2CPacket(Entity player, int status, int x, int y, int z)
+    public override void Read(NetworkStream stream)
     {
-        this.status = status;
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.id = player.id;
+        id = stream.ReadInt();
+        status = (sbyte)stream.ReadByte();
+        x = stream.ReadInt();
+        y = (sbyte)stream.ReadByte();
+        z = stream.ReadInt();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        id = stream.readInt();
-        status = (sbyte)stream.readByte();
-        x = stream.readInt();
-        y = (sbyte)stream.readByte();
-        z = stream.readInt();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(id);
-        stream.writeByte(status);
-        stream.writeInt(x);
-        stream.writeByte(y);
-        stream.writeInt(z);
+        stream.WriteInt(id);
+        stream.WriteByte((byte)status);
+        stream.WriteInt(x);
+        stream.WriteByte((byte)y);
+        stream.WriteInt(z);
     }
 
     public override void Apply(NetHandler handler)

@@ -1,36 +1,34 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class PlayerSpawnPositionS2CPacket : Packet
+public class PlayerSpawnPositionS2CPacket() : Packet(PacketId.PlayerSpawnPositionS2C)
 {
     public int x;
     public int y;
     public int z;
 
-    public PlayerSpawnPositionS2CPacket()
+    public static PlayerSpawnPositionS2CPacket Get(int x, int y, int z)
     {
+        var p = Get<PlayerSpawnPositionS2CPacket>(PacketId.PlayerSpawnPositionS2C);
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        return p;
     }
 
-    public PlayerSpawnPositionS2CPacket(int x, int y, int z)
+    public override void Read(NetworkStream stream)
     {
-        this.x = x;
-        this.y = y;
-        this.z = z;
+        x = stream.ReadInt();
+        y = stream.ReadInt();
+        z = stream.ReadInt();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        x = stream.readInt();
-        y = stream.readInt();
-        z = stream.readInt();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(x);
-        stream.writeInt(y);
-        stream.writeInt(z);
+        stream.WriteInt(x);
+        stream.WriteInt(y);
+        stream.WriteInt(z);
     }
 
     public override void Apply(NetHandler handler)

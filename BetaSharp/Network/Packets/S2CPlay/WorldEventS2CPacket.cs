@@ -1,8 +1,8 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class WorldEventS2CPacket : Packet
+public class WorldEventS2CPacket() : Packet(PacketId.WorldEventS2C)
 {
     public int eventId;
     public int data;
@@ -10,35 +10,33 @@ public class WorldEventS2CPacket : Packet
     public int y;
     public int z;
 
-    public WorldEventS2CPacket()
+    public static WorldEventS2CPacket Get(int eventId, int x, int y, int z, int data)
     {
+        var p = Get<WorldEventS2CPacket>(PacketId.WorldEventS2C);
+        p.eventId = eventId;
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.data = data;
+        return p;
     }
 
-    public WorldEventS2CPacket(int eventId, int x, int y, int z, int data)
+    public override void Read(NetworkStream stream)
     {
-        this.eventId = eventId;
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.data = data;
+        eventId = stream.ReadInt();
+        x = stream.ReadInt();
+        y = (sbyte)stream.ReadByte();
+        z = stream.ReadInt();
+        data = stream.ReadInt();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        eventId = stream.readInt();
-        x = stream.readInt();
-        y = (sbyte)stream.readByte();
-        z = stream.readInt();
-        data = stream.readInt();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(eventId);
-        stream.writeInt(x);
-        stream.writeByte(y);
-        stream.writeInt(z);
-        stream.writeInt(data);
+        stream.WriteInt(eventId);
+        stream.WriteInt(x);
+        stream.WriteByte((byte)y);
+        stream.WriteInt(z);
+        stream.WriteInt(data);
     }
 
     public override void Apply(NetHandler handler)

@@ -5,12 +5,12 @@ using BetaSharp.Worlds;
 
 namespace BetaSharp.Server.Worlds;
 
-public class ServerWorldEventListener : IWorldAccess
+internal class ServerWorldEventListener : IWorldAccess
 {
-    private readonly MinecraftServer server;
+    private readonly BetaSharpServer server;
     private readonly ServerWorld world;
 
-    public ServerWorldEventListener(MinecraftServer server, ServerWorld world)
+    public ServerWorldEventListener(BetaSharpServer server, ServerWorld world)
     {
         this.server = server;
         this.world = world;
@@ -58,7 +58,7 @@ public class ServerWorldEventListener : IWorldAccess
 
     public void worldEvent(EntityPlayer player, int @event, int x, int y, int z, int data)
     {
-        server.playerManager.sendToAround(player, x, y, z, 64.0, world.dimension.Id, new WorldEventS2CPacket(@event, x, y, z, data));
+        server.playerManager.sendToAround(player, x, y, z, 64.0, world.dimension.Id, WorldEventS2CPacket.Get(@event, x, y, z, data));
     }
 
     public void spawnParticle(string var1, double var2, double var4, double var6, double var8, double var10, double var12)

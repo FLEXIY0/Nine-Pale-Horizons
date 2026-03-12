@@ -1,33 +1,31 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.Play;
 
-public class ChatMessagePacket : Packet
+public class ChatMessagePacket() : Packet(PacketId.ChatMessage)
 {
     public string chatMessage;
 
-    public ChatMessagePacket()
+    public static ChatMessagePacket Get(string msg)
     {
-    }
-
-    public ChatMessagePacket(string msg)
-    {
+        var p = Get<ChatMessagePacket>(PacketId.ChatMessage);
         if (msg.Length > 119)
         {
             msg = msg.Substring(0, 119);
         }
 
-        chatMessage = msg;
+        p.chatMessage = msg;
+        return p;
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
-        chatMessage = ReadString(stream, 119);
+        chatMessage = stream.ReadLongString(119);
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        WriteString(chatMessage, stream);
+        stream.WriteLongString(chatMessage);
     }
 
     public override void Apply(NetHandler handler)

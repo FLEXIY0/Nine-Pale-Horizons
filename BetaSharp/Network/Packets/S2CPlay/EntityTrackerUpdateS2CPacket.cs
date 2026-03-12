@@ -1,31 +1,30 @@
-using java.io;
-using java.util;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class EntityTrackerUpdateS2CPacket : Packet
+public class EntityTrackerUpdateS2CPacket() : PacketBaseEntity(PacketId.EntityTrackerUpdateS2C)
 {
-    public int id;
-    private List<WatchableObject> trackedValues;
+    public byte[] Data;
 
-    public EntityTrackerUpdateS2CPacket() { }
-
-    public EntityTrackerUpdateS2CPacket(int entityId, DataWatcher dataWatcher)
+    public static EntityTrackerUpdateS2CPacket Get(int entityId, byte[] data)
     {
-        id = entityId;
-        trackedValues = dataWatcher.GetDirtyEntries();
+        var p = Get<EntityTrackerUpdateS2CPacket>(PacketId.EntityTrackerUpdateS2C);
+        p.EntityId = entityId;
+        p.Data = data;
+        return p;
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
-        id = stream.readInt();
-        trackedValues = DataWatcher.ReadWatchableObjects(stream);
+        base.Read(stream);
+        Data = stream.ReadUntil(127);
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        stream.writeInt(id);
-        DataWatcher.WriteObjectsInListToStream(trackedValues, stream);
+        base.Write(stream);
+        stream.Write(Data);
+        stream.WriteByte(127);
     }
 
     public override void Apply(NetHandler handler)
@@ -35,11 +34,6 @@ public class EntityTrackerUpdateS2CPacket : Packet
 
     public override int Size()
     {
-        return 5;
-    }
-
-    public List<WatchableObject> GetWatchedObjects()
-    {
-        return trackedValues;
+        return base.Size() + Data.Length + 1;
     }
 }

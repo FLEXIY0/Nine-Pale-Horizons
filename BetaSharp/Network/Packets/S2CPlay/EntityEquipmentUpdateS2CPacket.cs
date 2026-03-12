@@ -1,49 +1,47 @@
+using System.Net.Sockets;
 using BetaSharp.Items;
-using java.io;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class EntityEquipmentUpdateS2CPacket : Packet
+public class EntityEquipmentUpdateS2CPacket() : PacketBaseEntity(PacketId.EntityEquipmentUpdateS2C)
 {
-    public int id;
     public int slot;
     public int itemRawId;
     public int itemDamage;
 
-    public EntityEquipmentUpdateS2CPacket()
+    public static EntityEquipmentUpdateS2CPacket Get(int entityId, int slot, ItemStack itemStack)
     {
-    }
-
-    public EntityEquipmentUpdateS2CPacket(int id, int slot, ItemStack itemStack)
-    {
-        this.id = id;
-        this.slot = slot;
+        var p = Get<EntityEquipmentUpdateS2CPacket>(PacketId.EntityEquipmentUpdateS2C);
+        p.EntityId = entityId;
+        p.slot = slot;
         if (itemStack == null)
         {
-            itemRawId = -1;
-            itemDamage = 0;
+            p.itemRawId = -1;
+            p.itemDamage = 0;
         }
         else
         {
-            itemRawId = itemStack.itemId;
-            itemDamage = itemStack.getDamage();
+            p.itemRawId = itemStack.itemId;
+            p.itemDamage = itemStack.getDamage();
         }
+
+        return p;
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
-        id = stream.readInt();
-        slot = stream.readShort();
-        itemRawId = stream.readShort();
-        itemDamage = stream.readShort();
+        base.Read(stream);
+        slot = stream.ReadShort();
+        itemRawId = stream.ReadShort();
+        itemDamage = stream.ReadShort();
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        stream.writeInt(id);
-        stream.writeShort(slot);
-        stream.writeShort(itemRawId);
-        stream.writeShort(itemDamage);
+        base.Write(stream);
+        stream.WriteShort((short)slot);
+        stream.WriteShort((short)itemRawId);
+        stream.WriteShort((short)itemDamage);
     }
 
     public override void Apply(NetHandler handler)
@@ -53,6 +51,6 @@ public class EntityEquipmentUpdateS2CPacket : Packet
 
     public override int Size()
     {
-        return 8;
+        return 6 + PacketBaseEntitySize;
     }
 }

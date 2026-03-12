@@ -1,32 +1,30 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class ItemPickupAnimationS2CPacket : Packet
+public class ItemPickupAnimationS2CPacket() : Packet(PacketId.ItemPickupAnimationS2C)
 {
     public int entityId;
     public int collectorEntityId;
 
-    public ItemPickupAnimationS2CPacket()
+    public static ItemPickupAnimationS2CPacket Get(int entityId, int collectorId)
     {
+        var p = Get<ItemPickupAnimationS2CPacket>(PacketId.ItemPickupAnimationS2C);
+        p.entityId = entityId;
+        p.collectorEntityId = collectorId;
+        return p;
     }
 
-    public ItemPickupAnimationS2CPacket(int entityId, int collectorId)
+    public override void Read(NetworkStream stream)
     {
-        this.entityId = entityId;
-        collectorEntityId = collectorId;
+        entityId = stream.ReadInt();
+        collectorEntityId = stream.ReadInt();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        entityId = stream.readInt();
-        collectorEntityId = stream.readInt();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(entityId);
-        stream.writeInt(collectorEntityId);
+        stream.WriteInt(entityId);
+        stream.WriteInt(collectorEntityId);
     }
 
     public override void Apply(NetHandler handler)

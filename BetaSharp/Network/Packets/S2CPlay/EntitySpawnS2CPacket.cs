@@ -1,12 +1,11 @@
+using System.Net.Sockets;
 using BetaSharp.Entities;
 using BetaSharp.Util.Maths;
-using java.io;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class EntitySpawnS2CPacket : Packet
+public class EntitySpawnS2CPacket() : PacketBaseEntity(PacketId.EntitySpawnS2C)
 {
-    public int id;
     public int x;
     public int y;
     public int z;
@@ -16,22 +15,19 @@ public class EntitySpawnS2CPacket : Packet
     public int entityType;
     public int entityData;
 
-    public EntitySpawnS2CPacket()
+    public static EntitySpawnS2CPacket Get(Entity entity, int entityType, int entityData = 0)
     {
-    }
+        var p = Get<EntitySpawnS2CPacket>(PacketId.EntitySpawnS2C);
+        p.EntityId = entity.id;
+        p.x = MathHelper.Floor(entity.x * 32.0);
+        p.y = MathHelper.Floor(entity.y * 32.0);
+        p.z = MathHelper.Floor(entity.z * 32.0);
+        p.entityType = entityType;
+        p.entityData = entityData;
+        p.velocityX = 0;
+        p.velocityY = 0;
+        p.velocityZ = 0;
 
-    public EntitySpawnS2CPacket(Entity entity, int entityType) : this(entity, entityType, 0)
-    {
-    }
-
-    public EntitySpawnS2CPacket(Entity entity, int entityType, int entityData)
-    {
-        id = entity.id;
-        x = MathHelper.Floor(entity.x * 32.0);
-        y = MathHelper.Floor(entity.y * 32.0);
-        z = MathHelper.Floor(entity.z * 32.0);
-        this.entityType = entityType;
-        this.entityData = entityData;
         if (entityData > 0)
         {
             double velocityX = entity.velocityX;
@@ -68,42 +64,44 @@ public class EntitySpawnS2CPacket : Packet
                 velocityZ = maxVelocity;
             }
 
-            this.velocityX = (int)(velocityX * 8000.0);
-            this.velocityY = (int)(velocityY * 8000.0);
-            this.velocityZ = (int)(velocityZ * 8000.0);
-        }
-    }
-
-    public override void Read(DataInputStream stream)
-    {
-        id = stream.readInt();
-        entityType = (sbyte)stream.readByte();
-        x = stream.readInt();
-        y = stream.readInt();
-        z = stream.readInt();
-        entityData = stream.readInt();
-        if (entityData > 0)
-        {
-            velocityX = stream.readShort();
-            velocityY = stream.readShort();
-            velocityZ = stream.readShort();
+            p.velocityX = (int)(velocityX * 8000.0);
+            p.velocityY = (int)(velocityY * 8000.0);
+            p.velocityZ = (int)(velocityZ * 8000.0);
         }
 
+        return p;
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Read(NetworkStream stream)
     {
-        stream.writeInt(id);
-        stream.writeByte(entityType);
-        stream.writeInt(x);
-        stream.writeInt(y);
-        stream.writeInt(z);
-        stream.writeInt(entityData);
+        base.Read(stream);
+        entityType = (sbyte)stream.ReadByte();
+        x = stream.ReadInt();
+        y = stream.ReadInt();
+        z = stream.ReadInt();
+        entityData = stream.ReadInt();
         if (entityData > 0)
         {
-            stream.writeShort(velocityX);
-            stream.writeShort(velocityY);
-            stream.writeShort(velocityZ);
+            velocityX = stream.ReadShort();
+            velocityY = stream.ReadShort();
+            velocityZ = stream.ReadShort();
+        }
+
+    }
+
+    public override void Write(NetworkStream stream)
+    {
+        base.Write(stream);
+        stream.WriteByte((byte)entityType);
+        stream.WriteInt(x);
+        stream.WriteInt(y);
+        stream.WriteInt(z);
+        stream.WriteInt(entityData);
+        if (entityData > 0)
+        {
+            stream.WriteShort((short)velocityX);
+            stream.WriteShort((short)velocityY);
+            stream.WriteShort((short)velocityZ);
         }
 
     }
@@ -115,6 +113,6 @@ public class EntitySpawnS2CPacket : Packet
 
     public override int Size()
     {
-        return 21 + entityData > 0 ? 6 : 0;
+        return 17 + PacketBaseEntitySize + entityData > 0 ? 6 : 0;
     }
 }

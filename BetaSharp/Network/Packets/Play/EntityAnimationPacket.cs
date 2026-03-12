@@ -1,33 +1,31 @@
+using System.Net.Sockets;
 using BetaSharp.Entities;
-using java.io;
 
 namespace BetaSharp.Network.Packets.Play;
 
-public class EntityAnimationPacket : Packet
+public class EntityAnimationPacket() : PacketBaseEntity(PacketId.EntityAnimation)
 {
-    public int id;
     public int animationId;
 
-    public EntityAnimationPacket()
+    public static EntityAnimationPacket Get(Entity ent, EntityAnimation id) => Get(ent, (int)id);
+    public static EntityAnimationPacket Get(Entity ent, int animationId)
     {
+        var p = Get<EntityAnimationPacket>(PacketId.EntityAnimation);
+        p.EntityId = ent.id;
+        p.animationId = animationId;
+        return p;
     }
 
-    public EntityAnimationPacket(Entity ent, int animationId)
+    public override void Read(NetworkStream stream)
     {
-        id = ent.id;
-        this.animationId = animationId;
+        base.Read(stream);
+        animationId = (sbyte)stream.ReadByte();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        id = stream.readInt();
-        animationId = (sbyte)stream.readByte();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(id);
-        stream.writeByte(animationId);
+        base.Write(stream);
+        stream.WriteByte((byte)animationId);
     }
 
     public override void Apply(NetHandler handler)
@@ -37,6 +35,14 @@ public class EntityAnimationPacket : Packet
 
     public override int Size()
     {
-        return 5;
+        return PacketBaseEntitySize + 1;
+    }
+
+    public enum EntityAnimation : byte
+    {
+        SwingHand = 1,
+        Hurt = 2,
+        WakeUp = 3,
+        Spawn = 4
     }
 }

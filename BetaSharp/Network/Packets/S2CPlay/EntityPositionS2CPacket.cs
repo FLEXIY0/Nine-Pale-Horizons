@@ -1,60 +1,59 @@
+using System.Net.Sockets;
 using BetaSharp.Entities;
 using BetaSharp.Util.Maths;
-using java.io;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class EntityPositionS2CPacket : Packet
+public class EntityPositionS2CPacket() : PacketBaseEntity(PacketId.EntityPositionS2C)
 {
-    public int id;
     public int x;
     public int y;
     public int z;
     public sbyte yaw;
     public sbyte pitch;
 
-    public EntityPositionS2CPacket()
+    public static EntityPositionS2CPacket Get(int entityId, int x, int y, int z, byte yaw, byte pitch)
     {
+        var p = Get<EntityPositionS2CPacket>(PacketId.EntityPositionS2C);
+        p.EntityId = entityId;
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.yaw = (sbyte)yaw;
+        p.pitch = (sbyte)pitch;
+        return p;
     }
 
-    public EntityPositionS2CPacket(int entityId, int x, int y, int z, byte yaw, byte pitch)
+    public static EntityPositionS2CPacket Get(Entity entity)
     {
-        this.id = entityId;
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.yaw = (sbyte)yaw;
-        this.pitch = (sbyte)pitch;
+        var p = Get<EntityPositionS2CPacket>(PacketId.EntityPositionS2C);
+        p.EntityId = entity.id;
+        p.x = MathHelper.Floor(entity.x * 32.0D);
+        p.y = MathHelper.Floor(entity.y * 32.0D);
+        p.z = MathHelper.Floor(entity.z * 32.0D);
+        p.yaw = (sbyte)(int)(entity.yaw * 256.0F / 360.0F);
+        p.pitch = (sbyte)(int)(entity.pitch * 256.0F / 360.0F);
+        return p;
     }
 
-    public EntityPositionS2CPacket(Entity var1)
+    public override void Read(NetworkStream stream)
     {
-        id = var1.id;
-        x = MathHelper.Floor(var1.x * 32.0D);
-        y = MathHelper.Floor(var1.y * 32.0D);
-        z = MathHelper.Floor(var1.z * 32.0D);
-        yaw = (sbyte)(int)(var1.yaw * 256.0F / 360.0F);
-        pitch = (sbyte)(int)(var1.pitch * 256.0F / 360.0F);
+        base.Read(stream);
+        x = stream.ReadInt();
+        y = stream.ReadInt();
+        z = stream.ReadInt();
+        yaw = (sbyte)stream.ReadByte();
+        pitch = (sbyte)stream.ReadByte();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        id = stream.readInt();
-        x = stream.readInt();
-        y = stream.readInt();
-        z = stream.readInt();
-        yaw = (sbyte)stream.read();
-        pitch = (sbyte)stream.read();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(id);
-        stream.writeInt(x);
-        stream.writeInt(y);
-        stream.writeInt(z);
-        stream.write(yaw);
-        stream.write(pitch);
+        base.Write(stream);
+        stream.WriteInt(x);
+        stream.WriteInt(y);
+        stream.WriteInt(z);
+        stream.WriteByte((byte)yaw);
+        stream.WriteByte((byte)pitch);
     }
 
     public override void Apply(NetHandler handler)
@@ -64,6 +63,6 @@ public class EntityPositionS2CPacket : Packet
 
     public override int Size()
     {
-        return 34;
+        return 30 + PacketBaseEntitySize;
     }
 }

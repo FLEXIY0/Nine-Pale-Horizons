@@ -5,7 +5,7 @@ using BetaSharp.Items;
 
 namespace BetaSharp.Server.Commands;
 
-public static class ItemCommands
+internal static class ItemCommands
 {
     private static readonly Dictionary<string, int> itemNameToId = [];
     private static bool lookupTablesBuilt;
@@ -15,7 +15,7 @@ public static class ItemCommands
         BuildItemLookupTables();
     }
 
-    public static void Give(MinecraftServer server, string senderName, string[] args, CommandOutput output)
+    public static void Give(BetaSharpServer server, string senderName, string[] args, CommandOutput output)
     {
         if (args.Length < 1) { output.SendMessage("Usage: give <item> [count]"); return; }
 
@@ -104,7 +104,7 @@ public static class ItemCommands
         lookupTablesBuilt = true;
 
         var blockFields = typeof(Block).GetFields(BindingFlags.Static | BindingFlags.Public)
-            .Where(f => f.FieldType == typeof(Block));
+            .Where(f => f.FieldType.IsAssignableTo(typeof(Block)));
         foreach (var field in blockFields)
         {
             if (field.GetValue(null) is Block block)
@@ -114,7 +114,7 @@ public static class ItemCommands
         }
 
         var itemFields = typeof(Item).GetFields(BindingFlags.Static | BindingFlags.Public)
-            .Where(f => f.FieldType == typeof(Item));
+            .Where(f => f.FieldType.IsAssignableTo(typeof(Item)));
         foreach (var field in itemFields)
         {
             if (field.GetValue(null) is Item item)

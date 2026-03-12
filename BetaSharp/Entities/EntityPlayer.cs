@@ -62,13 +62,7 @@ public abstract class EntityPlayer : EntityLiving
         texture = "/mob/char.png";
     }
 
-    protected override void initDataTracker()
-    {
-        base.initDataTracker();
-        dataWatcher.AddObject(16,(byte)0);
-    }
-
-    public override void tick()
+    protected void TickSleep()
     {
         if (isSleeping())
         {
@@ -98,13 +92,35 @@ public abstract class EntityPlayer : EntityLiving
                 sleepTimer = 0;
             }
         }
+    }
 
-        base.tick();
+    /// <summary>
+    /// Primary Tick entry.
+    /// </summary>
+    /// <remarks>
+    /// Events that should occur on both client and server should go in <see cref="GenericTick"/>
+    /// </remarks>
+    public override void tick()
+    {
+        TickSleep();
+        GenericTick();
+
         if (!world.isRemote && currentScreenHandler != null && !currentScreenHandler.canUse(this))
         {
             closeHandledScreen();
             currentScreenHandler = playerScreenHandler;
         }
+    }
+
+    /// <summary>
+    /// Tick events that needs both server and client goes here.
+    /// </summary>
+    /// <remarks>
+    /// Called from both <see cref="tick"/> and <see cref="ServerPlayerEntity.playerTick"/>
+    /// </remarks>
+    protected void GenericTick()
+    {
+        base.tick();
 
         prevCapeX = capeX;
         prevCapeY = capeY;
@@ -346,9 +362,9 @@ public abstract class EntityPlayer : EntityLiving
                 var4 = 0.02F;
                 var5 = random.NextFloat() * (float)System.Math.PI * 2.0F;
                 var4 *= random.NextFloat();
-                var3.velocityX += java.lang.Math.cos((double)var5) * (double)var4;
+                var3.velocityX += Math.Cos((double)var5) * (double)var4;
                 var3.velocityY += (double)((random.NextFloat() - random.NextFloat()) * 0.1F);
-                var3.velocityZ += java.lang.Math.sin((double)var5) * (double)var4;
+                var3.velocityZ += Math.Sin((double)var5) * (double)var4;
             }
 
             spawnItem(var3);
@@ -624,7 +640,7 @@ public abstract class EntityPlayer : EntityLiving
 
     public abstract void spawn();
 
-    public virtual void onCursorStackChanged(ItemStack stack)
+    public virtual void onCursorStackChanged(ItemStack? stack)
     {
     }
 
@@ -663,7 +679,7 @@ public abstract class EntityPlayer : EntityLiving
                 return SleepAttemptResult.NOT_POSSIBLE_NOW;
             }
 
-            if (java.lang.Math.abs(base.x - (double)x) > 3.0D || java.lang.Math.abs(base.y - (double)y) > 2.0D || java.lang.Math.abs(base.z - (double)z) > 3.0D)
+            if (Math.Abs(base.x - (double)x) > 3.0D || Math.Abs(base.y - (double)y) > 2.0D || Math.Abs(base.z - (double)z) > 3.0D)
             {
                 return SleepAttemptResult.TOO_FAR_AWAY;
             }
@@ -891,7 +907,7 @@ public abstract class EntityPlayer : EntityLiving
             int var7;
             if (isInFluid(Material.Water))
             {
-                var7 = java.lang.Math.round(MathHelper.Sqrt(x * x + y * y + z * z) * 100.0F);
+                var7 = MathHelper.Round(MathHelper.Sqrt(x * x + y * y + z * z) * 100.0F);
                 if (var7 > 0)
                 {
                     increaseStat(Stats.Stats.DistanceDoveStat, var7);
@@ -899,7 +915,7 @@ public abstract class EntityPlayer : EntityLiving
             }
             else if (isInWater())
             {
-                var7 = java.lang.Math.round(MathHelper.Sqrt(x * x + z * z) * 100.0F);
+                var7 = MathHelper.Round(MathHelper.Sqrt(x * x + z * z) * 100.0F);
                 if (var7 > 0)
                 {
                     increaseStat(Stats.Stats.DistanceSwumStat, var7);
@@ -909,12 +925,12 @@ public abstract class EntityPlayer : EntityLiving
             {
                 if (y > 0.0D)
                 {
-                    increaseStat(Stats.Stats.DistanceClimbedStat, (int)java.lang.Math.round(y * 100.0D));
+                    increaseStat(Stats.Stats.DistanceClimbedStat, (int)MathHelper.Round(y * 100.0D));
                 }
             }
             else if (onGround)
             {
-                var7 = java.lang.Math.round(MathHelper.Sqrt(x * x + z * z) * 100.0F);
+                var7 = MathHelper.Round(MathHelper.Sqrt(x * x + z * z) * 100.0F);
                 if (var7 > 0)
                 {
                     increaseStat(Stats.Stats.DistanceWalkedStat, var7);
@@ -922,7 +938,7 @@ public abstract class EntityPlayer : EntityLiving
             }
             else
             {
-                var7 = java.lang.Math.round(MathHelper.Sqrt(x * x + z * z) * 100.0F);
+                var7 = MathHelper.Round(MathHelper.Sqrt(x * x + z * z) * 100.0F);
                 if (var7 > 25)
                 {
                     increaseStat(Stats.Stats.DistanceFlownStat, var7);
@@ -973,7 +989,7 @@ public abstract class EntityPlayer : EntityLiving
     {
         if (fallDistance >= 2.0F)
         {
-            increaseStat(Stats.Stats.DistanceFallenStat, (int)java.lang.Math.round((double)fallDistance * 100.0D));
+            increaseStat(Stats.Stats.DistanceFallenStat, (int)MathHelper.Round((double)fallDistance * 100.0D));
         }
 
         base.onLanding(fallDistance);

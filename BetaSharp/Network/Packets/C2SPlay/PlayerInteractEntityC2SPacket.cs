@@ -1,36 +1,34 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.C2SPlay;
 
-public class PlayerInteractEntityC2SPacket : Packet
+public class PlayerInteractEntityC2SPacket() : Packet(PacketId.PlayerInteractEntityC2S)
 {
     public int playerId;
     public int entityId;
     public int isLeftClick;
 
-    public PlayerInteractEntityC2SPacket()
+    public static PlayerInteractEntityC2SPacket Get(int playerId, int entityId, int isLeftClick)
     {
+        var p = Get<PlayerInteractEntityC2SPacket>(PacketId.PlayerInteractEntityC2S);
+        p.playerId = playerId;
+        p.entityId = entityId;
+        p.isLeftClick = isLeftClick;
+        return p;
     }
 
-    public PlayerInteractEntityC2SPacket(int playerId, int entityId, int isLeftClick)
+    public override void Read(NetworkStream stream)
     {
-        this.playerId = playerId;
-        this.entityId = entityId;
-        this.isLeftClick = isLeftClick;
+        playerId = stream.ReadInt();
+        entityId = stream.ReadInt();
+        isLeftClick = (sbyte)stream.ReadByte();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        playerId = stream.readInt();
-        entityId = stream.readInt();
-        isLeftClick = (sbyte)stream.readByte();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(playerId);
-        stream.writeInt(entityId);
-        stream.writeByte(isLeftClick);
+        stream.WriteInt(playerId);
+        stream.WriteInt(entityId);
+        stream.WriteByte((byte)isLeftClick);
     }
 
     public override void Apply(NetHandler handler)

@@ -1,18 +1,16 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class CloseScreenS2CPacket : Packet
+public class CloseScreenS2CPacket() : Packet(PacketId.CloseScreenS2C)
 {
     public int windowId;
 
-    public CloseScreenS2CPacket()
+    public static CloseScreenS2CPacket Get(int windowId)
     {
-    }
-
-    public CloseScreenS2CPacket(int windowId)
-    {
-        this.windowId = windowId;
+        var p = Get<CloseScreenS2CPacket>(PacketId.CloseScreenS2C);
+        p.windowId = windowId;
+        return p;
     }
 
     public override void Apply(NetHandler handler)
@@ -20,14 +18,14 @@ public class CloseScreenS2CPacket : Packet
         handler.onCloseScreen(this);
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
-        windowId = (sbyte)stream.readByte();
+        windowId = (sbyte)stream.ReadByte();
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        stream.writeByte(windowId);
+        stream.WriteByte((byte)windowId);
     }
 
     public override int Size()

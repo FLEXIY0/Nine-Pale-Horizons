@@ -2,6 +2,7 @@ using BetaSharp.Blocks;
 using BetaSharp.Blocks.Materials;
 using BetaSharp.Items;
 using BetaSharp.NBT;
+using BetaSharp.Util;
 using BetaSharp.Util.Maths;
 using BetaSharp.Worlds;
 using Math = System.Math;
@@ -62,10 +63,9 @@ public abstract class Entity
     public int hearts = 0;
     public int air = 300;
     private bool firstTick = true;
-    public string skinUrl;
     public string cloakUrl;
     protected bool isImmuneToFire = false;
-    protected DataWatcher dataWatcher = new();
+    public DataSynchronizer DataSynchronizer = new();
     public float minBrightness = 0.0F;
     private double vehiclePitchDelta;
     private double vehicleYawDelta;
@@ -77,31 +77,16 @@ public abstract class Entity
     public int trackedPosY;
     public int trackedPosZ;
     public bool ignoreFrustumCheck;
+    private readonly SyncedProperty<byte> Flags;
 
     public Entity(World world)
     {
         this.world = world;
         setPosition(0.0D, 0.0D, 0.0D);
-        dataWatcher.AddObject(0, (byte)0);
-        initDataTracker();
+        Flags = DataSynchronizer.MakeProperty<byte>(0, 0);
     }
 
-    protected abstract void initDataTracker();
-
-    public DataWatcher getDataWatcher()
-    {
-        return dataWatcher;
-    }
-
-    public override bool Equals(object other)
-    {
-        return other is Entity e && e.id == id;
-    }
-
-    public override int GetHashCode()
-    {
-        return id;
-    }
+    public Vec3D Position => new Vec3D(x, y, z);
 
     public virtual void teleportToTop()
     {
@@ -110,7 +95,7 @@ public abstract class Entity
             while (y > 0.0D)
             {
                 setPosition(x, y, z);
-                if (world.getEntityCollisions(this, boundingBox).Count == 0)
+                if (world.GetEntityCollisionsScratch(this, boundingBox).Count == 0)
                 {
                     break;
                 }
@@ -266,8 +251,8 @@ public abstract class Entity
 
         if (!world.isRemote)
         {
-            setFlag(0, fireTicks > 0);
-            setFlag(2, vehicle != null);
+            SetFlag(0, fireTicks > 0);
+            SetFlag(2, vehicle != null);
         }
 
         firstTick = false;
@@ -291,7 +276,7 @@ public abstract class Entity
     public bool getEntitiesInside(double x, double y, double z)
     {
         Box box = boundingBox.Offset(x, y, z);
-        var entitiesInbound = world.getEntityCollisions(this, box);
+        var entitiesInbound = world.GetEntityCollisionsScratch(this, box);
         return entitiesInbound.Count > 0 ? false : !world.isBoxSubmergedInFluid(box);
     }
 
@@ -328,7 +313,7 @@ public abstract class Entity
             if (var18)
             {
                 double var19;
-                for (var19 = 0.05D; x != 0.0D && world.getEntityCollisions(this, boundingBox.Offset(x, -1.0D, 0.0D)).Count == 0; var11 = x)
+                for (var19 = 0.05D; x != 0.0D && world.GetEntityCollisionsScratch(this, boundingBox.Offset(x, -1.0D, 0.0D)).Count == 0; var11 = x)
                 {
                     if (x < var19 && x >= -var19)
                     {
@@ -344,7 +329,7 @@ public abstract class Entity
                     }
                 }
 
-                for (; z != 0.0D && world.getEntityCollisions(this, boundingBox.Offset(0.0D, -1.0D, z)).Count == 0; var15 = z)
+                for (; z != 0.0D && world.GetEntityCollisionsScratch(this, boundingBox.Offset(0.0D, -1.0D, z)).Count == 0; var15 = z)
                 {
                     if (z < var19 && z >= -var19)
                     {
@@ -361,7 +346,7 @@ public abstract class Entity
                 }
             }
 
-            var entitiesInbound = world.getEntityCollisions(this, boundingBox.Stretch(x, y, z));
+            var entitiesInbound = world.GetEntityCollisionsScratch(this, boundingBox.Stretch(x, y, z));
 
             for (int var20 = 0; var20 < entitiesInbound.Count; ++var20)
             {
@@ -418,7 +403,7 @@ public abstract class Entity
                 z = var15;
                 Box var27 = boundingBox;
                 boundingBox = var17;
-                entitiesInbound = world.getEntityCollisions(this, boundingBox.Stretch(var11, y, var15));
+                entitiesInbound = world.GetEntityCollisionsScratch(this, boundingBox.Stretch(var11, y, var15));
 
                 for (var28 = 0; var28 < entitiesInbound.Count; ++var28)
                 {
@@ -528,31 +513,31 @@ public abstract class Entity
 
                 if (onGround)
                 {
-	                var38 = MathHelper.Floor(this.x);
-	                var26 = MathHelper.Floor(this.y - (double)0.2F - (double)standingEyeHeight);
-	                var39 = MathHelper.Floor(this.z);
-	                var28 = world.getBlockId(var38, var26, var39);
-	                if (world.getBlockId(var38, var26 - 1, var39) == Block.Fence.id)
-	                {
-	                    var28 = world.getBlockId(var38, var26 - 1, var39);
-	                }
+                    var38 = MathHelper.Floor(this.x);
+                    var26 = MathHelper.Floor(this.y - (double)0.2F - (double)standingEyeHeight);
+                    var39 = MathHelper.Floor(this.z);
+                    var28 = world.getBlockId(var38, var26, var39);
+                    if (world.getBlockId(var38, var26 - 1, var39) == Block.Fence.id)
+                    {
+                        var28 = world.getBlockId(var38, var26 - 1, var39);
+                    }
 
-	                if (horizontalSpeed > (float)nextStepSoundDistance && var28 > 0)
-	                {
-	                    ++nextStepSoundDistance;
-	                    BlockSoundGroup soundGroup = Block.Blocks[var28].soundGroup;
-	                    if (world.getBlockId(var38, var26 + 1, var39) == Block.Snow.id)
-	                    {
-	                        soundGroup = Block.Snow.soundGroup;
-	                        world.playSound(this, soundGroup.StepSound, soundGroup.Volume * 0.15F, soundGroup.Pitch);
-	                    }
-	                    else if (!Block.Blocks[var28].material.IsFluid)
-	                    {
-	                        world.playSound(this, soundGroup.StepSound, soundGroup.Volume * 0.15F, soundGroup.Pitch);
-	                    }
+                    if (horizontalSpeed > (float)nextStepSoundDistance && var28 > 0)
+                    {
+                        ++nextStepSoundDistance;
+                        BlockSoundGroup soundGroup = Block.Blocks[var28].soundGroup;
+                        if (world.getBlockId(var38, var26 + 1, var39) == Block.Snow.id)
+                        {
+                            soundGroup = Block.Snow.soundGroup;
+                            world.playSound(this, soundGroup.StepSound, soundGroup.Volume * 0.15F, soundGroup.Pitch);
+                        }
+                        else if (!Block.Blocks[var28].material.IsFluid)
+                        {
+                            world.playSound(this, soundGroup.StepSound, soundGroup.Volume * 0.15F, soundGroup.Pitch);
+                        }
 
-	                    Block.Blocks[var28].onSteppedOn(world, var38, var26, var39, this);
-	                }
+                        Block.Blocks[var28].onSteppedOn(world, var38, var26, var39, this);
+                    }
                 }
             }
 
@@ -1190,7 +1175,7 @@ public abstract class Entity
     {
         setPosition(x, y, z);
         setRotation(var7, var8);
-        var var10 = world.getEntityCollisions(this, boundingBox.Contract(1.0D / 32.0D, 0.0D, 1.0D / 32.0D));
+        var var10 = world.GetEntityCollisionsScratch(this, boundingBox.Contract(1.0D / 32.0D, 0.0D, 1.0D / 32.0D));
         if (var10.Count > 0)
         {
             double var11 = 0.0D;
@@ -1249,12 +1234,12 @@ public abstract class Entity
 
     public bool isOnFire()
     {
-        return fireTicks > 0 || getFlag(0);
+        return fireTicks > 0 || GetFlag(0);
     }
 
     public bool hasVehicle()
     {
-        return vehicle != null || getFlag(2);
+        return vehicle != null || GetFlag(2);
     }
 
     public virtual ItemStack[] getEquipment()
@@ -1264,33 +1249,33 @@ public abstract class Entity
 
     public virtual bool isSneaking()
     {
-        return getFlag(1);
+        return GetFlag(1);
     }
 
     public void setSneaking(bool sneaking)
     {
-        setFlag(1, sneaking);
+        SetFlag(1, sneaking);
     }
 
-    protected bool getFlag(int var1)
+    protected bool GetFlag(int index)
     {
-        return (dataWatcher.getWatchableObjectByte(0) & 1 << var1) != 0;
+        return (Flags.Value & (1 << index)) != 0;
     }
 
-    protected void setFlag(int var1, bool var2)
+    protected void SetFlag(int index, bool value)
     {
-        sbyte var3 = dataWatcher.getWatchableObjectByte(0);
+        byte oldValue = Flags.Value;
         byte newValue;
-        if (var2)
+        if (value)
         {
-            newValue = (byte)((byte)var3 | (1 << var1));
+            newValue = (byte)(oldValue | (1 << index));
         }
         else
         {
-            newValue = (byte)((byte)var3 & ~(1 << var1));
+            newValue = (byte)(oldValue & ~(1 << index));
         }
-        dataWatcher.UpdateObject(0, (byte)(newValue));
 
+        Flags.Value = newValue;
     }
 
     public virtual void onStruckByLightning(EntityLightningBolt bolt)
@@ -1395,5 +1380,15 @@ public abstract class Entity
         }
 
         return false;
+    }
+
+    public override bool Equals(object other)
+    {
+        return other is Entity e && e.id == id;
+    }
+
+    public override int GetHashCode()
+    {
+        return id;
     }
 }

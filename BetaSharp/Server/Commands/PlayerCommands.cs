@@ -1,12 +1,13 @@
+using System.Globalization;
 using BetaSharp.Entities;
 using BetaSharp.Items;
 using BetaSharp.Server.Internal;
 
 namespace BetaSharp.Server.Commands;
 
-public static class PlayerCommands
+internal static class PlayerCommands
 {
-    public static void Kill(MinecraftServer server, string senderName, string[] args, CommandOutput output)
+    public static void Kill(BetaSharpServer server, string senderName, string[] args, CommandOutput output)
     {
         ServerPlayerEntity player = server.playerManager.getPlayer(senderName);
         if (player == null) { output.SendMessage("Could not find your player."); return; }
@@ -14,7 +15,7 @@ public static class PlayerCommands
         player.damage(null, 1000);
     }
 
-    public static void Heal(MinecraftServer server, string senderName, string[] args, CommandOutput output)
+    public static void Heal(BetaSharpServer server, string senderName, string[] args, CommandOutput output)
     {
         ServerPlayerEntity player = server.playerManager.getPlayer(senderName);
         if (player == null) { output.SendMessage("Could not find your player."); return; }
@@ -29,7 +30,7 @@ public static class PlayerCommands
         output.SendMessage($"Healed for {amount} health.");
     }
 
-    public static void Clear(MinecraftServer server, string senderName, string[] args, CommandOutput output)
+    public static void Clear(BetaSharpServer server, string senderName, string[] args, CommandOutput output)
     {
         ServerPlayerEntity player = server.playerManager.getPlayer(senderName);
         if (player == null) { output.SendMessage("Could not find your player."); return; }
@@ -43,16 +44,16 @@ public static class PlayerCommands
         output.SendMessage("Inventory cleared.");
     }
 
-    public static void Teleport(MinecraftServer server, string senderName, string[] args, CommandOutput output)
+    public static void Teleport(BetaSharpServer server, string senderName, string[] args, CommandOutput output)
     {
         if (args.Length == 3)
         {
             ServerPlayerEntity sender = server.playerManager.getPlayer(senderName);
             if (sender == null) { output.SendMessage("Could not find your player."); return; }
 
-            if (float.TryParse(args[0], out float x) &&
-                float.TryParse(args[1], out float y) &&
-                float.TryParse(args[2], out float z))
+            if (float.TryParse(args[0], CultureInfo.InvariantCulture, out float x) &&
+                float.TryParse(args[1], CultureInfo.InvariantCulture, out float y) &&
+                float.TryParse(args[2], CultureInfo.InvariantCulture, out float z))
             {
                 sender.networkHandler.teleport(x, y, z, sender.yaw, sender.pitch);
                 output.SendMessage($"Teleported to {x}, {y}, {z}");
@@ -92,7 +93,7 @@ public static class PlayerCommands
         output.SendMessage("Usage: tp <x> <y> <z>  or  tp <player1> <player2>");
     }
 
-    public static void MoveToDimension(MinecraftServer server, string senderName, string[] args, CommandOutput output)
+    public static void MoveToDimension(BetaSharpServer server, string senderName, string[] args, CommandOutput output)
     {
         if (args.Length < 1)
         {

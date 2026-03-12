@@ -1,9 +1,9 @@
+using System.Net.Sockets;
 using BetaSharp.Entities;
-using java.io;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class PaintingEntitySpawnS2CPacket : Packet
+public class PaintingEntitySpawnS2CPacket() : Packet(PacketId.PaintingEntitySpawnS2C)
 {
     public int entityId;
     public int xPosition;
@@ -12,38 +12,36 @@ public class PaintingEntitySpawnS2CPacket : Packet
     public int direction;
     public string title;
 
-    public PaintingEntitySpawnS2CPacket()
+    public static PaintingEntitySpawnS2CPacket Get(EntityPainting paint)
     {
+        var p = Get<PaintingEntitySpawnS2CPacket>(PacketId.PaintingEntitySpawnS2C);
+        p.entityId = paint.id;
+        p.xPosition = paint.XPosition;
+        p.yPosition = paint.YPosition;
+        p.zPosition = paint.ZPosition;
+        p.direction = paint.Direction;
+        p.title = paint.Art.Title;
+        return p;
     }
 
-    public PaintingEntitySpawnS2CPacket(EntityPainting paint)
+    public override void Read(NetworkStream stream)
     {
-        entityId = paint.id;
-        xPosition = paint.xPosition;
-        yPosition = paint.yPosition;
-        zPosition = paint.zPosition;
-        direction = paint.direction;
-        title = paint.art.title;
+        entityId = stream.ReadInt();
+        title = stream.ReadLongString((ushort) EnumArt.MaxArtTitleLength);
+        xPosition = stream.ReadInt();
+        yPosition = stream.ReadInt();
+        zPosition = stream.ReadInt();
+        direction = stream.ReadInt();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        entityId = stream.readInt();
-        title = ReadString(stream, EnumArt.maxArtTitleLength);
-        xPosition = stream.readInt();
-        yPosition = stream.readInt();
-        zPosition = stream.readInt();
-        direction = stream.readInt();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(entityId);
-        WriteString(title, stream);
-        stream.writeInt(xPosition);
-        stream.writeInt(yPosition);
-        stream.writeInt(zPosition);
-        stream.writeInt(direction);
+        stream.WriteInt(entityId);
+        stream.WriteLongString(title);
+        stream.WriteInt(xPosition);
+        stream.WriteInt(yPosition);
+        stream.WriteInt(zPosition);
+        stream.WriteInt(direction);
     }
 
     public override void Apply(NetHandler handler)

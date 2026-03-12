@@ -1,32 +1,29 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class EntityStatusS2CPacket : Packet
+public class EntityStatusS2CPacket() : PacketBaseEntity(PacketId.EntityStatusS2C)
 {
-    public int entityId;
-    public sbyte entityStatus;
+    public sbyte EntityStatus;
 
-    public EntityStatusS2CPacket()
+    public static EntityStatusS2CPacket Get(int entityId, byte status)
     {
+        var p = Get<EntityStatusS2CPacket>(PacketId.EntityStatusS2C);
+        p.EntityId = entityId;
+        p.EntityStatus = (sbyte)status;
+        return p;
     }
 
-    public EntityStatusS2CPacket(int entityId, byte status)
+    public override void Read(NetworkStream stream)
     {
-        this.entityId = entityId;
-        entityStatus = (sbyte)status;
+        base.Read(stream);
+        EntityStatus = (sbyte)stream.ReadByte();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        entityId = stream.readInt();
-        entityStatus = (sbyte)stream.readByte();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(entityId);
-        stream.writeByte(entityStatus);
+        base.Write(stream);
+        stream.WriteByte((byte)EntityStatus);
     }
 
     public override void Apply(NetHandler handler)
@@ -36,6 +33,6 @@ public class EntityStatusS2CPacket : Packet
 
     public override int Size()
     {
-        return 5;
+        return PacketBaseEntitySize + 1;
     }
 }

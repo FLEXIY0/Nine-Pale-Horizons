@@ -1,42 +1,29 @@
-using java.io;
-
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class EntityS2CPacket : Packet
+public class EntityS2CPacket(PacketId id = PacketId.EntityS2C) : PacketBaseEntity(id)
 {
-    public int id;
     public sbyte deltaX;
     public sbyte deltaY;
     public sbyte deltaZ;
     public sbyte yaw;
     public sbyte pitch;
     public bool rotate = false;
-    public EntityS2CPacket(int entityId)
-    {
-        id = entityId;
-    }
 
-    public EntityS2CPacket()
+    public static EntityS2CPacket Get(int entityId)
     {
-    }
-
-    public override void Read(DataInputStream stream)
-    {
-        id = stream.readInt();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(id);
+        var p = Get<EntityS2CPacket>(PacketId.EntityS2C);
+        p.EntityId = entityId;
+        p.deltaX = 0;
+        p.deltaY = 0;
+        p.deltaZ = 0;
+        p.yaw = 0;
+        p.pitch = 0;
+        p.rotate = false;
+        return p;
     }
 
     public override void Apply(NetHandler handler)
     {
         handler.onEntity(this);
-    }
-
-    public override int Size()
-    {
-        return 4;
     }
 }

@@ -1,8 +1,8 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets;
 
-public class LoginHelloPacket : Packet
+public class LoginHelloPacket() : Packet(PacketId.LoginHello)
 {
     public const long BETASHARP_CLIENT_SIGNATURE = 0x627368617270; // "bsharp" in hex. Used to identify BetaSharp clients for future protocol extensions without breaking vanilla compatibility.
 
@@ -11,11 +11,7 @@ public class LoginHelloPacket : Packet
     public long worldSeed;
     public sbyte dimensionId;
 
-    public LoginHelloPacket()
-    {
-    }
-
-    public LoginHelloPacket(string username, int protocolVersion, long worldSeed, sbyte dimensionId)
+    public LoginHelloPacket(string username, int protocolVersion, long worldSeed, sbyte dimensionId) : this()
     {
         this.username = username;
         this.protocolVersion = protocolVersion;
@@ -23,26 +19,26 @@ public class LoginHelloPacket : Packet
         this.dimensionId = dimensionId;
     }
 
-    public LoginHelloPacket(string username, int protocolVersion)
+    public LoginHelloPacket(string username, int protocolVersion) : this()
     {
         this.username = username;
         this.protocolVersion = protocolVersion;
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
-        protocolVersion = stream.readInt();
-        username = ReadString(stream, 16);
-        worldSeed = stream.readLong();
-        dimensionId = (sbyte)stream.readByte();
+        protocolVersion = stream.ReadInt();
+        username = stream.ReadLongString(16);
+        worldSeed = stream.ReadLong();
+        dimensionId = (sbyte)stream.ReadByte();
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        stream.writeInt(protocolVersion);
-        WriteString(username, stream);
-        stream.writeLong(worldSeed);
-        stream.writeByte(dimensionId);
+        stream.WriteInt(protocolVersion);
+        stream.WriteLongString(username);
+        stream.WriteLong(worldSeed);
+        stream.WriteByte((byte)dimensionId);
     }
 
     public override void Apply(NetHandler handler)

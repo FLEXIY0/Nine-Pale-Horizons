@@ -1,39 +1,44 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.Play;
 
 public class PlayerMovePositionAndOnGroundPacket : PlayerMovePacket
 {
-    public PlayerMovePositionAndOnGroundPacket()
+    public PlayerMovePositionAndOnGroundPacket() : base(PacketId.PlayerMovePositionAndOnGround)
     {
         changePosition = true;
     }
 
-    public PlayerMovePositionAndOnGroundPacket(double x, double y, double eyeHeight, double z, bool onGround)
+    public static PlayerMovePositionAndOnGroundPacket Get(double x, double y, double eyeHeight, double z, bool onGround)
     {
-        base.x = x;
-        base.y = y;
-        base.eyeHeight = eyeHeight;
-        base.z = z;
-        base.onGround = onGround;
-        changePosition = true;
+        var p = Get<PlayerMovePositionAndOnGroundPacket>(PacketId.PlayerMovePositionAndOnGround);
+        p.x = x;
+        p.y = y;
+        p.eyeHeight = eyeHeight;
+        p.z = z;
+        p.yaw = 0;
+        p.pitch = 0;
+        p.onGround = onGround;
+        p.changePosition = true;
+        p.changeLook = false;
+        return p;
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
-        x = stream.readDouble();
-        y = stream.readDouble();
-        eyeHeight = stream.readDouble();
-        z = stream.readDouble();
+        x = stream.ReadDouble();
+        y = stream.ReadDouble();
+        eyeHeight = stream.ReadDouble();
+        z = stream.ReadDouble();
         base.Read(stream);
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        stream.writeDouble(x);
-        stream.writeDouble(y);
-        stream.writeDouble(eyeHeight);
-        stream.writeDouble(z);
+        stream.WriteDouble(x);
+        stream.WriteDouble(y);
+        stream.WriteDouble(eyeHeight);
+        stream.WriteDouble(z);
         base.Write(stream);
     }
 

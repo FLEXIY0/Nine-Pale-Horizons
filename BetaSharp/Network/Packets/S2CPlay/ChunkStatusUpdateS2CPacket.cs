@@ -1,38 +1,34 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class ChunkStatusUpdateS2CPacket : Packet
+public class ChunkStatusUpdateS2CPacket() : Packet(PacketId.ChunkStatusUpdateS2C)
 {
     public int x;
     public int z;
     public bool load;
 
-    public ChunkStatusUpdateS2CPacket()
+    public static ChunkStatusUpdateS2CPacket Get(int x, int z, bool load)
     {
-        WorldPacket = false;
+        var p = Get<ChunkStatusUpdateS2CPacket>(PacketId.ChunkStatusUpdateS2C);
+        p.x = x;
+        p.z = z;
+        p.load = load;
+        return p;
     }
 
-    public ChunkStatusUpdateS2CPacket(int x, int z, bool load)
+    public override void Read(NetworkStream stream)
     {
-        WorldPacket = false;
-        this.x = x;
-        this.z = z;
-        this.load = load;
+        x = stream.ReadInt();
+        z = stream.ReadInt();
+        load = stream.ReadByte() != 0;
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        x = stream.readInt();
-        z = stream.readInt();
-        load = stream.read() != 0;
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(x);
-        stream.writeInt(z);
-        stream.write(load ? 1 : 0);
+        stream.WriteInt(x);
+        stream.WriteInt(z);
+        stream.WriteBoolean(load);
     }
 
     public override void Apply(NetHandler handler)

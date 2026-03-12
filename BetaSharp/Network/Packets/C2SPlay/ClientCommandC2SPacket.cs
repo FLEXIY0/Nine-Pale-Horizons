@@ -1,33 +1,31 @@
+using System.Net.Sockets;
 using BetaSharp.Entities;
-using java.io;
 
 namespace BetaSharp.Network.Packets.C2SPlay;
 
-public class ClientCommandC2SPacket : Packet
+public class ClientCommandC2SPacket() : Packet(PacketId.ClientCommandC2S)
 {
     public int entityId;
     public int mode;
 
-    public ClientCommandC2SPacket()
+    public static ClientCommandC2SPacket Get(Entity ent, int mode)
     {
+        var p = Get<ClientCommandC2SPacket>(PacketId.ClientCommandC2S);
+        p.entityId = ent.id;
+        p.mode = mode;
+        return p;
     }
 
-    public ClientCommandC2SPacket(Entity ent, int mode)
+    public override void Read(NetworkStream stream)
     {
-        entityId = ent.id;
-        this.mode = mode;
+        entityId = stream.ReadInt();
+        mode = (sbyte)stream.ReadByte();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        entityId = stream.readInt();
-        mode = (sbyte)stream.readByte();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(entityId);
-        stream.writeByte(mode);
+        stream.WriteInt(entityId);
+        stream.WriteByte((byte)mode);
     }
 
     public override void Apply(NetHandler handler)

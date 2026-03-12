@@ -22,9 +22,8 @@ public class EntityClientPlayerMP : ClientPlayerEntity
     private float oldRotationPitch;
     private bool lastOnGround;
     private bool wasSneaking;
-    private int positionOnlyPacketCount;
 
-    public EntityClientPlayerMP(Minecraft mc, World world, Session session, ClientNetworkHandler clientNetworkHandler) : base(mc, world, session, 0)
+    public EntityClientPlayerMP(BetaSharp game, World world, Session session, ClientNetworkHandler clientNetworkHandler) : base(game, world, session, 0)
     {
         sendQueue = clientNetworkHandler;
     }
@@ -60,11 +59,11 @@ public class EntityClientPlayerMP : ClientPlayerEntity
         {
             if (isSneaking)
             {
-                sendQueue.addToSendQueue(new ClientCommandC2SPacket(this, 1));
+                sendQueue.addToSendQueue(ClientCommandC2SPacket.Get(this, 1));
             }
             else
             {
-                sendQueue.addToSendQueue(new ClientCommandC2SPacket(this, 2));
+                sendQueue.addToSendQueue(ClientCommandC2SPacket.Get(this, 2));
             }
 
             wasSneaking = isSneaking;
@@ -82,41 +81,30 @@ public class EntityClientPlayerMP : ClientPlayerEntity
         {
             if (rotationChanged)
             {
-                sendQueue.addToSendQueue(new PlayerMovePositionAndOnGroundPacket(velocityX, -999.0D, -999.0D, velocityZ, onGround));
+                sendQueue.addToSendQueue(PlayerMovePositionAndOnGroundPacket.Get(velocityX, -999.0D, -999.0D, velocityZ, onGround));
             }
             else
             {
-                sendQueue.addToSendQueue(new PlayerMoveFullPacket(velocityX, -999.0D, -999.0D, velocityZ, yaw, pitch, onGround));
+                sendQueue.addToSendQueue(PlayerMoveFullPacket.Get(velocityX, -999.0D, -999.0D, velocityZ, yaw, pitch, onGround));
             }
 
             positionChanged = false;
         }
         else if (positionChanged && rotationChanged)
         {
-            sendQueue.addToSendQueue(new PlayerMoveFullPacket(x, boundingBox.MinY, y, z, yaw, pitch, onGround));
-            positionOnlyPacketCount = 0;
+            sendQueue.addToSendQueue(PlayerMoveFullPacket.Get(x, boundingBox.MinY, y, z, yaw, pitch, onGround));
         }
         else if (positionChanged)
         {
-            sendQueue.addToSendQueue(new PlayerMovePositionAndOnGroundPacket(x, boundingBox.MinY, y, z, onGround));
-            positionOnlyPacketCount = 0;
+            sendQueue.addToSendQueue(PlayerMovePositionAndOnGroundPacket.Get(x, boundingBox.MinY, y, z, onGround));
         }
         else if (rotationChanged)
         {
-            sendQueue.addToSendQueue(new PlayerMoveLookAndOnGroundPacket(yaw, pitch, onGround));
-            positionOnlyPacketCount = 0;
+            sendQueue.addToSendQueue(PlayerMoveLookAndOnGroundPacket.Get(yaw, pitch, onGround));
         }
-        else
+        else if (lastOnGround != onGround)
         {
-            sendQueue.addToSendQueue(new PlayerMovePacket(onGround));
-            if (lastOnGround == onGround && positionOnlyPacketCount <= 200)
-            {
-                ++positionOnlyPacketCount;
-            }
-            else
-            {
-                positionOnlyPacketCount = 0;
-            }
+            sendQueue.addToSendQueue(PlayerMovePacket.Get(onGround));
         }
 
         lastOnGround = onGround;
@@ -143,7 +131,7 @@ public class EntityClientPlayerMP : ClientPlayerEntity
         {
             increaseStat(Stats.Stats.DropStat, 1);
         }
-        sendQueue.addToSendQueue(new PlayerActionC2SPacket(4, 0, 0, 0, 0));
+        sendQueue.addToSendQueue(PlayerActionC2SPacket.Get(4, 0, 0, 0, 0));
     }
 
     private void sendInventoryChanged()
@@ -156,19 +144,19 @@ public class EntityClientPlayerMP : ClientPlayerEntity
 
     public override void sendChatMessage(string message)
     {
-        sendQueue.addToSendQueue(new ChatMessagePacket(message));
+        sendQueue.addToSendQueue(ChatMessagePacket.Get(message));
     }
 
     public override void swingHand()
     {
         base.swingHand();
-        sendQueue.addToSendQueue(new EntityAnimationPacket(this, 1));
+        sendQueue.addToSendQueue(EntityAnimationPacket.Get(this, EntityAnimationPacket.EntityAnimation.SwingHand));
     }
 
     public override void respawn()
     {
         sendInventoryChanged();
-        sendQueue.addToSendQueue(new PlayerRespawnPacket((sbyte)dimensionId));
+        sendQueue.addToSendQueue(PlayerRespawnPacket.Get((sbyte)dimensionId));
     }
 
     protected override void applyDamage(int amount)
@@ -178,7 +166,7 @@ public class EntityClientPlayerMP : ClientPlayerEntity
 
     public override void closeHandledScreen()
     {
-        sendQueue.addToSendQueue(new CloseScreenS2CPacket(currentScreenHandler.syncId));
+        sendQueue.addToSendQueue(CloseScreenS2CPacket.Get(currentScreenHandler.SyncId));
         inventory.setItemStack(null);
         base.closeHandledScreen();
     }
@@ -211,13 +199,9 @@ public class EntityClientPlayerMP : ClientPlayerEntity
 
     public void func_27027_b(StatBase stat, int amount)
     {
-        if (stat != null)
+        if (stat != null && !stat.LocalOnly)
         {
-            if (!stat.LocalOnly)
-            {
-                base.increaseStat(stat, amount);
-            }
-
+            base.increaseStat(stat, amount);
         }
     }
 }

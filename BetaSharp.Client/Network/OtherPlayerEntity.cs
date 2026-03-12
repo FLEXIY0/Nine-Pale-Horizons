@@ -19,11 +19,6 @@ public class OtherPlayerEntity : EntityPlayer
         base.name = name;
         standingEyeHeight = 0.0F;
         stepHeight = 0.0F;
-        if (name != null && name.Length > 0)
-        {
-            skinUrl = "http://s3.amazonaws.com/MinecraftSkins/" + name + ".png";
-        }
-
         noClip = true;
         sleepOffsetY = 0.25F;
         renderDistanceWeight = 10.0D;
@@ -99,7 +94,7 @@ public class OtherPlayerEntity : EntityPlayer
 
         prevStepBobbingAmount = stepBobbingAmount;
         float horizontalSpeed = MathHelper.Sqrt(velocityX * velocityX + velocityZ * velocityZ);
-        float tiltAmount = (float)java.lang.Math.atan(-velocityY * (double)0.2F) * 15.0F;
+        float tiltAmount = (float)Math.Atan(-velocityY * (double)0.2F) * 15.0F;
         if (horizontalSpeed > 0.1F)
         {
             horizontalSpeed = 0.1F;

@@ -1,33 +1,40 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.Play;
 
 public class PlayerMoveLookAndOnGroundPacket : PlayerMovePacket
 {
-    public PlayerMoveLookAndOnGroundPacket()
+    public PlayerMoveLookAndOnGroundPacket() : base(PacketId.PlayerMoveLookAndOnGround)
     {
         changeLook = true;
     }
 
-    public PlayerMoveLookAndOnGroundPacket(float yaw, float pitch, bool onGround)
+    public static PlayerMoveLookAndOnGroundPacket Get(float yaw, float pitch, bool onGround)
     {
-        base.yaw = yaw;
-        base.pitch = pitch;
-        base.onGround = onGround;
-        changeLook = true;
+        var p = Get<PlayerMoveLookAndOnGroundPacket>(PacketId.PlayerMoveLookAndOnGround);
+        p.x = 0;
+        p.y = 0;
+        p.z = 0;
+        p.eyeHeight = 0;
+        p.yaw = yaw;
+        p.pitch = pitch;
+        p.onGround = onGround;
+        p.changePosition = false;
+        p.changeLook = true;
+        return p;
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
-        yaw = stream.readFloat();
-        pitch = stream.readFloat();
+        yaw = stream.ReadFloat();
+        pitch = stream.ReadFloat();
         base.Read(stream);
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        stream.writeFloat(yaw);
-        stream.writeFloat(pitch);
+        stream.WriteFloat(yaw);
+        stream.WriteFloat(pitch);
         base.Write(stream);
     }
 

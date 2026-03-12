@@ -1,8 +1,11 @@
-﻿using BetaSharp.Blocks;
+using System.Net;
+using System.Net.Sockets;
+using BetaSharp.Blocks;
 using BetaSharp.Blocks.Entities;
 using BetaSharp.Client.Entities;
 using BetaSharp.Client.Entities.FX;
 using BetaSharp.Client.Guis;
+using BetaSharp.Client.Rendering.Entities;
 using BetaSharp.Client.Input;
 using BetaSharp.Client.Worlds;
 using BetaSharp.Entities;
@@ -13,12 +16,13 @@ using BetaSharp.Network.Packets;
 using BetaSharp.Network.Packets.Play;
 using BetaSharp.Network.Packets.S2CPlay;
 using BetaSharp.Screens;
+using BetaSharp.Stats;
 using BetaSharp.Util.Maths;
 using BetaSharp.Worlds;
 using BetaSharp.Worlds.Chunks;
 using BetaSharp.Worlds.Storage;
-using java.net;
 using Microsoft.Extensions.Logging;
+using Socket = System.Net.Sockets.Socket;
 
 namespace BetaSharp.Client.Network;
 
@@ -26,27 +30,37 @@ public class ClientNetworkHandler : NetHandler
 {
     private readonly ILogger<ClientNetworkHandler> _logger = Log.Instance.For<ClientNetworkHandler>();
 
+    private static readonly HttpClient _httpClient = new();
+
     private bool disconnected;
     private readonly Connection netManager;
     public string field_1209_a;
-    private readonly Minecraft mc;
+    private readonly BetaSharp _game;
     private ClientWorld worldClient;
     private bool terrainLoaded;
     public PersistentStateManager clientPersistentStateManager = new(null);
     readonly JavaRandom rand = new();
 
-    public ClientNetworkHandler(Minecraft mc, string address, int port)
-    {
+    private int ticks;
+    private int lastKeepAliveTime;
 
-        this.mc = mc;
-        Socket socket = new(InetAddress.getByName(address), port);
-        socket.setTcpNoDelay(true);
+    public ClientNetworkHandler(BetaSharp game, string address, int port)
+    {
+        this._game = game;
+
+        var addresses = Dns.GetHostAddresses(address);
+        var endPoint = new IPEndPoint(addresses.FirstOrDefault(a => a.AddressFamily is AddressFamily.InterNetwork) ?? addresses.First(), port);
+
+        Socket socket = new(endPoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+
+        socket.Connect(endPoint);
+
         netManager = new Connection(socket, "Client", this);
     }
 
-    public ClientNetworkHandler(Minecraft mc, Connection connection)
+    public ClientNetworkHandler(BetaSharp game, Connection connection)
     {
-        this.mc = mc;
+        this._game = game;
         netManager = connection;
         netManager.setNetworkHandler(this);
     }
@@ -56,23 +70,40 @@ public class ClientNetworkHandler : NetHandler
         if (!disconnected)
         {
             netManager.tick();
+
+            if (ticks++ - lastKeepAliveTime > 200)
+            {
+                SendPacket(KeepAlivePacket.Get());
+            }
         }
 
-        netManager.interrupt();
+    }
+
+    public void SendPacket(Packet packet)
+    {
+        if (!disconnected)
+        {
+            netManager.sendPacket(packet);
+            lastKeepAliveTime = ticks;
+        }
+        else
+        {
+            packet.Return();
+        }
     }
 
     public override void onHello(LoginHelloPacket packet)
     {
-        mc.playerController = new PlayerControllerMP(mc, this);
-        mc.statFileWriter.ReadStat(Stats.Stats.JoinMultiplayerStat, 1);
+        _game.playerController = new PlayerControllerMP(_game, this);
+        _game.statFileWriter.ReadStat(Stats.Stats.JoinMultiplayerStat, 1);
         worldClient = new ClientWorld(this, packet.worldSeed, packet.dimensionId)
         {
             isRemote = true
         };
-        mc.changeWorld(worldClient);
-        mc.player.dimensionId = packet.dimensionId;
-        mc.displayGuiScreen(new GuiDownloadTerrain(this));
-        mc.player.id = packet.protocolVersion;
+        _game.changeWorld(worldClient);
+        _game.player.dimensionId = packet.dimensionId;
+        _game.displayGuiScreen(new GuiDownloadTerrain(this));
+        _game.player.id = packet.protocolVersion;
     }
 
     public override void onItemEntitySpawn(ItemEntitySpawnS2CPacket packet)
@@ -166,8 +197,8 @@ public class ClientNetworkHandler : NetHandler
             ((Entity)entity).trackedPosZ = packet.z;
             ((Entity)entity).yaw = 0.0F;
             ((Entity)entity).pitch = 0.0F;
-            ((Entity)entity).id = packet.id;
-            worldClient.ForceEntity(packet.id, (Entity)entity);
+            ((Entity)entity).id = packet.EntityId;
+            worldClient.ForceEntity(packet.EntityId, (Entity)entity);
             if (packet.entityData > 0)
             {
                 if (packet.entityType == 60)
@@ -217,7 +248,7 @@ public class ClientNetworkHandler : NetHandler
 
     public override void onEntityVelocityUpdate(EntityVelocityUpdateS2CPacket packet)
     {
-        Entity ent = getEntityByID(packet.entityId);
+        Entity ent = getEntityByID(packet.EntityId);
         if (ent != null)
         {
             ent.setVelocityClient(packet.motionX / 8000.0D, packet.motionY / 8000.0D, packet.motionZ / 8000.0D);
@@ -226,12 +257,8 @@ public class ClientNetworkHandler : NetHandler
 
     public override void onEntityTrackerUpdate(EntityTrackerUpdateS2CPacket packet)
     {
-        Entity ent = getEntityByID(packet.id);
-        if (ent != null && packet.GetWatchedObjects() != null)
-        {
-            ent.getDataWatcher().UpdateWatchedObjectsFromList(packet.GetWatchedObjects());
-        }
-
+        Entity ent = getEntityByID(packet.EntityId);
+        ent.DataSynchronizer.ApplyChanges(new MemoryStream(packet.Data));
     }
 
     public override void onPlayerSpawn(PlayerSpawnS2CPacket packet)
@@ -241,7 +268,7 @@ public class ClientNetworkHandler : NetHandler
         double z = packet.zPosition / 32.0D;
         float rotation = packet.rotation * 360 / 256.0F;
         float pitch = packet.pitch * 360 / 256.0F;
-        OtherPlayerEntity ent = new(mc.world, packet.name);
+        OtherPlayerEntity ent = new(_game.world, packet.name);
         ent.prevX = ent.lastTickX = ent.trackedPosX = packet.xPosition;
         ent.prevY = ent.lastTickY = ent.trackedPosY = packet.yPosition;
         ent.prevZ = ent.lastTickZ = ent.trackedPosZ = packet.zPosition;
@@ -261,7 +288,7 @@ public class ClientNetworkHandler : NetHandler
 
     public override void onEntityPosition(EntityPositionS2CPacket packet)
     {
-        Entity ent = getEntityByID(packet.id);
+        Entity ent = getEntityByID(packet.EntityId);
         if (ent != null)
         {
             ent.trackedPosX = packet.x;
@@ -278,7 +305,7 @@ public class ClientNetworkHandler : NetHandler
 
     public override void onEntity(EntityS2CPacket packet)
     {
-        Entity ent = getEntityByID(packet.id);
+        Entity ent = getEntityByID(packet.EntityId);
         if (ent != null)
         {
             ent.trackedPosX += packet.deltaX;
@@ -295,12 +322,12 @@ public class ClientNetworkHandler : NetHandler
 
     public override void onEntityDestroy(EntityDestroyS2CPacket packet)
     {
-        worldClient.RemoveEntityFromWorld(packet.entityId);
+        worldClient.RemoveEntityFromWorld(packet.EntityId);
     }
 
     public override void onPlayerMove(PlayerMovePacket packet)
     {
-        ClientPlayerEntity ent = mc.player;
+        ClientPlayerEntity ent = _game.player;
         double x = ent.x;
         double y = ent.y;
         double z = ent.z;
@@ -326,14 +353,14 @@ public class ClientNetworkHandler : NetHandler
         packet.y = ent.boundingBox.MinY;
         packet.z = ent.z;
         packet.eyeHeight = ent.y;
-        netManager.sendPacket(packet);
+        SendPacket(packet);
         if (!terrainLoaded)
         {
-            mc.player.prevX = mc.player.x;
-            mc.player.prevY = mc.player.y;
-            mc.player.prevZ = mc.player.z;
+            _game.player.prevX = _game.player.x;
+            _game.player.prevY = _game.player.y;
+            _game.player.prevZ = _game.player.z;
             terrainLoaded = true;
-            mc.displayGuiScreen(null);
+            _game.displayGuiScreen(null);
         }
 
     }
@@ -379,8 +406,8 @@ public class ClientNetworkHandler : NetHandler
     {
         netManager.disconnect("disconnect.kicked");
         disconnected = true;
-        mc.changeWorld(null);
-        mc.displayGuiScreen(new GuiConnectFailed("disconnect.disconnected", "disconnect.genericReason", packet.reason));
+        _game.changeWorld(null);
+        _game.displayGuiScreen(new GuiConnectFailed("disconnect.disconnected", "disconnect.genericReason", packet.reason));
     }
 
     public override void onDisconnected(string reason, object[]? args)
@@ -388,8 +415,8 @@ public class ClientNetworkHandler : NetHandler
         if (!disconnected)
         {
             disconnected = true;
-            mc.changeWorld(null);
-            mc.displayGuiScreen(new GuiConnectFailed("disconnect.lost", reason, args));
+            _game.changeWorld(null);
+            _game.displayGuiScreen(new GuiConnectFailed("disconnect.lost", reason, args));
         }
     }
 
@@ -397,29 +424,25 @@ public class ClientNetworkHandler : NetHandler
     {
         if (!disconnected)
         {
-            netManager.sendPacket(packet);
+            SendPacket(packet);
             netManager.disconnect();
         }
     }
 
     public void addToSendQueue(Packet packet)
     {
-        if (!disconnected)
-        {
-            netManager.sendPacket(packet);
-        }
+        SendPacket(packet);
     }
 
     public override void onItemPickupAnimation(ItemPickupAnimationS2CPacket packet)
     {
-        Entity ent = getEntityByID(packet.entityId);
-        object collector = (EntityLiving)getEntityByID(packet.collectorEntityId);
-        collector ??= mc.player;
+        Entity? ent = getEntityByID(packet.entityId);
+        Entity collector = getEntityByID(packet.collectorEntityId) as EntityLiving ?? _game.player;
 
-        if (ent != null)
+        if (ent != null && collector != null)
         {
             worldClient.playSound(ent, "random.pop", 0.2F, ((rand.NextFloat() - rand.NextFloat()) * 0.7F + 1.0F) * 2.0F);
-            mc.particleManager.addEffect(new EntityPickupFX(mc.world, ent, (Entity)collector, -0.5F));
+            _game.particleManager.addEffect(new EntityPickupFX(_game.world, ent, collector, -0.5F));
             worldClient.RemoveEntityFromWorld(packet.entityId);
         }
 
@@ -427,19 +450,18 @@ public class ClientNetworkHandler : NetHandler
 
     public override void onChatMessage(ChatMessagePacket packet)
     {
-        mc.ingameGUI.addChatMessage(packet.chatMessage);
+        _game.ingameGUI.addChatMessage(packet.chatMessage);
     }
 
     public override void onEntityAnimation(EntityAnimationPacket packet)
     {
-        Entity ent = getEntityByID(packet.id);
+        Entity ent = getEntityByID(packet.EntityId);
         if (ent != null)
         {
-            EntityPlayer player;
             if (packet.animationId == 1)
             {
-                player = (EntityPlayer)ent;
-                player.swingHand();
+                if (ent is EntityPlayer player)
+                    player.swingHand();
             }
             else if (packet.animationId == 2)
             {
@@ -447,13 +469,13 @@ public class ClientNetworkHandler : NetHandler
             }
             else if (packet.animationId == 3)
             {
-                player = (EntityPlayer)ent;
-                player.wakeUp(false, false, false);
+                if (ent is EntityPlayer player)
+                    player.wakeUp(false, false, false);
             }
             else if (packet.animationId == 4)
             {
-                player = (EntityPlayer)ent;
-                player.spawn();
+                if (ent is EntityPlayer player)
+                    player.spawn();
             }
 
         }
@@ -461,12 +483,11 @@ public class ClientNetworkHandler : NetHandler
 
     public override void onPlayerSleepUpdate(PlayerSleepUpdateS2CPacket packet)
     {
-        Entity ent = getEntityByID(packet.id);
-        if (ent != null)
+        Entity? ent = getEntityByID(packet.id);
+        if (ent is EntityPlayer player)
         {
             if (packet.status == 0)
             {
-                EntityPlayer player = (EntityPlayer)ent;
                 player.trySleep(packet.x, packet.y, packet.z);
             }
 
@@ -477,20 +498,21 @@ public class ClientNetworkHandler : NetHandler
     {
         if (packet.username.Equals("-"))
         {
-            addToSendQueue(new LoginHelloPacket(mc.session.username, 14, LoginHelloPacket.BETASHARP_CLIENT_SIGNATURE, 0));
+            addToSendQueue(new LoginHelloPacket(_game.session.username, 14, LoginHelloPacket.BETASHARP_CLIENT_SIGNATURE, 0));
         }
         else
         {
             try
             {
-                URL authUrl = new("http://www.minecraft.net/game/joinserver.jsp?user=" + mc.session.username + "&sessionId=" + mc.session.sessionId + "&serverId=" + packet.username);
-                java.io.BufferedReader reader = new(new java.io.InputStreamReader(authUrl.openStream()));
-                string response = reader.readLine();
-                reader.close();
                 //TODO: AUTH
-                if (response == null || response.Equals("ok", StringComparison.OrdinalIgnoreCase))
+                string authUrl = "http://www.minecraft.net/game/joinserver.jsp?user=" + _game.session.username + "&sessionId=" + _game.session.sessionId + "&serverId=" + packet.username;
+
+                string? response = _httpClient.GetStringAsync(authUrl).GetAwaiter().GetResult();
+                response = response?.Trim();
+
+                if (string.IsNullOrEmpty(response) || response.Equals("ok", StringComparison.OrdinalIgnoreCase))
                 {
-                    addToSendQueue(new LoginHelloPacket(mc.session.username, 14, LoginHelloPacket.BETASHARP_CLIENT_SIGNATURE, 0));
+                    addToSendQueue(new LoginHelloPacket(_game.session.username, 14, LoginHelloPacket.BETASHARP_CLIENT_SIGNATURE, 0));
                 }
                 else
                 {
@@ -500,16 +522,14 @@ public class ClientNetworkHandler : NetHandler
             catch (Exception e)
             {
                 _logger.LogError(e, e.Message);
-                netManager.disconnect("disconnect.genericReason", "Internal client error: " + e);
+                netManager.disconnect("disconnect.genericReason", "Internal client error: " + e.Message);
             }
         }
-
     }
 
     public void disconnect()
     {
         disconnected = true;
-        netManager.interrupt();
         netManager.disconnect("disconnect.closed");
     }
 
@@ -520,7 +540,7 @@ public class ClientNetworkHandler : NetHandler
         double z = packet.zPosition / 32.0D;
         float yaw = packet.yaw * 360 / 256.0F;
         float pitch = packet.pitch * 360 / 256.0F;
-        EntityLiving ent = (EntityLiving)EntityRegistry.Create(packet.type, mc.world);
+        EntityLiving ent = (EntityLiving)EntityRegistry.Create(packet.type, _game.world);
         ent.trackedPosX = packet.xPosition;
         ent.trackedPosY = packet.yPosition;
         ent.trackedPosZ = packet.zPosition;
@@ -528,80 +548,80 @@ public class ClientNetworkHandler : NetHandler
         ent.setPositionAndAngles(x, y, z, yaw, pitch);
         ent.interpolateOnly = true;
         worldClient.ForceEntity(packet.entityId, ent);
-        List<WatchableObject> metaData = packet.GetMetadata();
-        if (metaData != null)
-        {
-            ent.getDataWatcher().UpdateWatchedObjectsFromList(metaData);
-        }
-
+        ent.DataSynchronizer.ApplyChanges(new MemoryStream(packet.Data));
     }
 
     public override void onWorldTimeUpdate(WorldTimeUpdateS2CPacket packet)
     {
-        mc.world.setTime(packet.time);
+        _game.world.setTime(packet.time);
     }
 
     public override void onPlayerSpawnPosition(PlayerSpawnPositionS2CPacket packet)
     {
-        mc.player.setSpawnPos(new Vec3i(packet.x, packet.y, packet.z));
-        mc.world.getProperties().SetSpawn(packet.x, packet.y, packet.z);
+        _game.player.setSpawnPos(new Vec3i(packet.x, packet.y, packet.z));
+        _game.world.getProperties().SetSpawn(packet.x, packet.y, packet.z);
     }
 
     public override void onEntityVehicleSet(EntityVehicleSetS2CPacket packet)
     {
-        object rider = getEntityByID(packet.entityId);
-        Entity ent = getEntityByID(packet.vehicleEntityId);
-        if (packet.entityId == mc.player.id)
+        object rider = getEntityByID(packet.EntityId);
+        Entity ent = getEntityByID(packet.VehicleEntityId);
+        if (packet.EntityId == _game.player.id)
         {
-            rider = mc.player;
+            rider = _game.player;
         }
 
-        if (rider != null)
+        if (rider is Entity riderEntity)
         {
-            ((Entity)rider).setVehicle(ent);
+            riderEntity.setVehicle(ent);
         }
     }
 
     public override void onEntityStatus(EntityStatusS2CPacket packet)
     {
-        Entity ent = getEntityByID(packet.entityId);
+        Entity ent = getEntityByID(packet.EntityId);
         if (ent != null)
         {
-            ent.processServerEntityStatus(packet.entityStatus);
+            ent.processServerEntityStatus(packet.EntityStatus);
         }
 
     }
 
-    private Entity getEntityByID(int entityId)
+    private Entity? getEntityByID(int entityId)
     {
-        return entityId == mc.player.id ? mc.player : worldClient.GetEntity(entityId);
+        if (_game == null || _game.player == null || worldClient == null)
+        {
+            return null;
+        }
+
+        return entityId == _game.player.id ? _game.player : worldClient.GetEntity(entityId);
     }
 
     public override void onHealthUpdate(HealthUpdateS2CPacket packet)
     {
-        mc.player.setHealth(packet.healthMP);
+        _game.player.setHealth(packet.healthMP);
     }
 
     public override void onPlayerRespawn(PlayerRespawnPacket packet)
     {
-        if (packet.dimensionId != mc.player.dimensionId)
+        if (packet.dimensionId != _game.player.dimensionId)
         {
             terrainLoaded = false;
             worldClient = new ClientWorld(this, worldClient.getProperties().RandomSeed, packet.dimensionId)
             {
                 isRemote = true
             };
-            mc.changeWorld(worldClient);
-            mc.player.dimensionId = packet.dimensionId;
-            mc.displayGuiScreen(new GuiDownloadTerrain(this));
+            _game.changeWorld(worldClient);
+            _game.player.dimensionId = packet.dimensionId;
+            _game.displayGuiScreen(new GuiDownloadTerrain(this));
         }
 
-        mc.respawn(true, packet.dimensionId);
+        _game.respawn(true, packet.dimensionId);
     }
 
     public override void onExplosion(ExplosionS2CPacket packet)
     {
-        Explosion explosion = new(mc.world, null, packet.explosionX, packet.explosionY, packet.explosionZ, packet.explosionSize)
+        Explosion explosion = new(_game.world, null, packet.explosionX, packet.explosionY, packet.explosionZ, packet.explosionSize)
         {
             destroyedBlockPositions = packet.destroyedBlockPositions
         };
@@ -613,26 +633,26 @@ public class ClientNetworkHandler : NetHandler
         if (packet.screenHandlerId == 0)
         {
             InventoryBasic inventory = new(packet.name, packet.slotsCount);
-            mc.player.openChestScreen(inventory);
-            mc.player.currentScreenHandler.syncId = packet.syncId;
+            _game.player.openChestScreen(inventory);
+            _game.player.currentScreenHandler.SyncId = packet.syncId;
         }
         else if (packet.screenHandlerId == 2)
         {
             BlockEntityFurnace furnace = new();
-            mc.player.openFurnaceScreen(furnace);
-            mc.player.currentScreenHandler.syncId = packet.syncId;
+            _game.player.openFurnaceScreen(furnace);
+            _game.player.currentScreenHandler.SyncId = packet.syncId;
         }
         else if (packet.screenHandlerId == 3)
         {
             BlockEntityDispenser dispenser = new();
-            mc.player.openDispenserScreen(dispenser);
-            mc.player.currentScreenHandler.syncId = packet.syncId;
+            _game.player.openDispenserScreen(dispenser);
+            _game.player.currentScreenHandler.SyncId = packet.syncId;
         }
         else if (packet.screenHandlerId == 1)
         {
-            ClientPlayerEntity player = mc.player;
-            mc.player.openCraftingScreen(MathHelper.Floor(player.x), MathHelper.Floor(player.y), MathHelper.Floor(player.z));
-            mc.player.currentScreenHandler.syncId = packet.syncId;
+            ClientPlayerEntity player = _game.player;
+            _game.player.openCraftingScreen(MathHelper.Floor(player.x), MathHelper.Floor(player.y), MathHelper.Floor(player.z));
+            _game.player.currentScreenHandler.SyncId = packet.syncId;
         }
 
     }
@@ -641,21 +661,21 @@ public class ClientNetworkHandler : NetHandler
     {
         if (packet.syncId == -1)
         {
-            mc.player.inventory.setItemStack(packet.stack);
+            _game.player.inventory.setItemStack(packet.stack);
         }
         else if (packet.syncId == 0 && packet.slot >= 36 && packet.slot < 45)
         {
-            ItemStack itemStack = mc.player.playerScreenHandler.getSlot(packet.slot).getStack();
+            ItemStack itemStack = _game.player.playerScreenHandler.GetSlot(packet.slot).getStack();
             if (packet.stack != null && (itemStack == null || itemStack.count < packet.stack.count))
             {
                 packet.stack.bobbingAnimationTime = 5;
             }
 
-            mc.player.playerScreenHandler.setStackInSlot(packet.slot, packet.stack);
+            _game.player.playerScreenHandler.setStackInSlot(packet.slot, packet.stack);
         }
-        else if (packet.syncId == mc.player.currentScreenHandler.syncId)
+        else if (packet.syncId == _game.player.currentScreenHandler.SyncId)
         {
-            mc.player.currentScreenHandler.setStackInSlot(packet.slot, packet.stack);
+            _game.player.currentScreenHandler.setStackInSlot(packet.slot, packet.stack);
         }
 
     }
@@ -665,11 +685,11 @@ public class ClientNetworkHandler : NetHandler
         ScreenHandler screenHandler = null;
         if (packet.syncId == 0)
         {
-            screenHandler = mc.player.playerScreenHandler;
+            screenHandler = _game.player.playerScreenHandler;
         }
-        else if (packet.syncId == mc.player.currentScreenHandler.syncId)
+        else if (packet.syncId == _game.player.currentScreenHandler.SyncId)
         {
-            screenHandler = mc.player.currentScreenHandler;
+            screenHandler = _game.player.currentScreenHandler;
         }
 
         if (screenHandler != null)
@@ -681,7 +701,7 @@ public class ClientNetworkHandler : NetHandler
             else
             {
                 screenHandler.onAcknowledgementDenied(packet.actionType);
-                addToSendQueue(new ScreenHandlerAcknowledgementPacket(packet.syncId, packet.actionType, true));
+                addToSendQueue(ScreenHandlerAcknowledgementPacket.Get(packet.syncId, packet.actionType, true));
             }
         }
 
@@ -691,20 +711,20 @@ public class ClientNetworkHandler : NetHandler
     {
         if (packet.syncId == 0)
         {
-            mc.player.playerScreenHandler.updateSlotStacks(packet.contents);
+            _game.player.playerScreenHandler.updateSlotStacks(packet.contents);
         }
-        else if (packet.syncId == mc.player.currentScreenHandler.syncId)
+        else if (packet.syncId == _game.player.currentScreenHandler.SyncId)
         {
-            mc.player.currentScreenHandler.updateSlotStacks(packet.contents);
+            _game.player.currentScreenHandler.updateSlotStacks(packet.contents);
         }
 
     }
 
     public override void handleUpdateSign(UpdateSignPacket packet)
     {
-        if (mc.world.isPosLoaded(packet.x, packet.y, packet.z))
+        if (_game.world.isPosLoaded(packet.x, packet.y, packet.z))
         {
-            BlockEntity blockEnt = mc.world.getBlockEntity(packet.x, packet.y, packet.z);
+            BlockEntity blockEnt = _game.world.getBlockEntity(packet.x, packet.y, packet.z);
             if (blockEnt is BlockEntitySign)
             {
                 BlockEntitySign signEntity = (BlockEntitySign)blockEnt;
@@ -723,16 +743,16 @@ public class ClientNetworkHandler : NetHandler
     public override void onScreenHandlerPropertyUpdate(ScreenHandlerPropertyUpdateS2CPacket packet)
     {
         handle(packet);
-        if (mc.player.currentScreenHandler != null && mc.player.currentScreenHandler.syncId == packet.syncId)
+        if (_game.player.currentScreenHandler != null && _game.player.currentScreenHandler.SyncId == packet.syncId)
         {
-            mc.player.currentScreenHandler.setProperty(packet.propertyId, packet.value);
+            _game.player.currentScreenHandler.setProperty(packet.propertyId, packet.value);
         }
 
     }
 
     public override void onEntityEquipmentUpdate(EntityEquipmentUpdateS2CPacket packet)
     {
-        Entity ent = getEntityByID(packet.id);
+        Entity ent = getEntityByID(packet.EntityId);
         if (ent != null)
         {
             ent.setEquipmentStack(packet.slot, packet.itemRawId, packet.itemDamage);
@@ -742,12 +762,12 @@ public class ClientNetworkHandler : NetHandler
 
     public override void onCloseScreen(CloseScreenS2CPacket packet)
     {
-        mc.player.closeHandledScreen();
+        _game.player.closeHandledScreen();
     }
 
     public override void onPlayNoteSound(PlayNoteSoundS2CPacket packet)
     {
-        mc.world.playNoteBlockActionAt(packet.xLocation, packet.yLocation, packet.zLocation, packet.instrumentType, packet.pitch);
+        _game.world.playNoteBlockActionAt(packet.xLocation, packet.yLocation, packet.zLocation, packet.instrumentType, packet.pitch);
     }
 
     public override void onGameStateChange(GameStateChangeS2CPacket packet)
@@ -755,7 +775,7 @@ public class ClientNetworkHandler : NetHandler
         int reason = packet.reason;
         if (reason >= 0 && reason < GameStateChangeS2CPacket.REASONS.Length && GameStateChangeS2CPacket.REASONS[reason] != null)
         {
-            mc.player.sendMessage(GameStateChangeS2CPacket.REASONS[reason]);
+            _game.player.sendMessage(GameStateChangeS2CPacket.REASONS[reason]);
         }
 
         if (reason == 1)
@@ -775,7 +795,7 @@ public class ClientNetworkHandler : NetHandler
     {
         if (packet.itemRawId == Item.Map.id)
         {
-            ItemMap.getMapState(packet.id, mc.world).updateData(packet.updateData);
+            ItemMap.getMapState(packet.id, _game.world).UpdateData(packet.updateData);
         }
         else
         {
@@ -786,12 +806,29 @@ public class ClientNetworkHandler : NetHandler
 
     public override void onWorldEvent(WorldEventS2CPacket packet)
     {
-        mc.world.worldEvent(packet.eventId, packet.x, packet.y, packet.z, packet.data);
+        _game.world.worldEvent(packet.eventId, packet.x, packet.y, packet.z, packet.data);
     }
 
     public override void onIncreaseStat(IncreaseStatS2CPacket packet)
     {
-        ((EntityClientPlayerMP)mc.player).func_27027_b(Stats.Stats.GetStatById(packet.statId), packet.amount);
+        try
+        {
+            StatBase stat = Stats.Stats.GetStatById(packet.statId);
+            ((EntityClientPlayerMP)_game.player).func_27027_b(stat, packet.amount);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            _logger.LogWarning(ex, "Unknown stat id in IncreaseStatS2CPacket: {StatId}", packet.statId);
+        }
+    }
+
+    public override void onPlayerConnectionUpdate(PlayerConnectionUpdateS2CPacket packet)
+    {
+        if (packet.type == PlayerConnectionUpdateS2CPacket.ConnectionUpdateType.Leave)
+        {
+            Entity ent = worldClient.GetEntity(packet.entityId);
+            EntityRenderDispatcher.instance.skinManager?.Release(packet.name);
+        }
     }
 
     public override bool isServerSide()

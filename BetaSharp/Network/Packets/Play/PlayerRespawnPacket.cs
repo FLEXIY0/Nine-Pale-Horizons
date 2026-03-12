@@ -1,18 +1,16 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.Play;
 
-public class PlayerRespawnPacket : Packet
+public class PlayerRespawnPacket() : Packet(PacketId.PlayerRespawn)
 {
     public sbyte dimensionId;
 
-    public PlayerRespawnPacket()
+    public static PlayerRespawnPacket Get(sbyte dimensionId)
     {
-    }
-
-    public PlayerRespawnPacket(sbyte dimensionId)
-    {
-        this.dimensionId = dimensionId;
+        var p = Get<PlayerRespawnPacket>(PacketId.PlayerRespawn);
+        p.dimensionId = dimensionId;
+        return p;
     }
 
     public override void Apply(NetHandler handler)
@@ -20,14 +18,14 @@ public class PlayerRespawnPacket : Packet
         handler.onPlayerRespawn(this);
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
-        dimensionId = (sbyte)stream.readByte();
+        dimensionId = (sbyte)stream.ReadByte();
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        stream.writeByte(dimensionId);
+        stream.WriteByte((byte)dimensionId);
     }
 
     public override int Size()

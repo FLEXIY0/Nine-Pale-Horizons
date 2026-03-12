@@ -1,52 +1,48 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.Play;
 
-public class UpdateSignPacket : Packet
+public class UpdateSignPacket() : Packet(PacketId.UpdateSign)
 {
     public int x;
     public int y;
     public int z;
     public string[] text;
 
-    public UpdateSignPacket()
+    public static UpdateSignPacket Get(int x, int y, int z, string[] text)
     {
-        WorldPacket = true;
+        var p = Get<UpdateSignPacket>(PacketId.UpdateSign);
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.text = text;
+        return p;
     }
 
-    public UpdateSignPacket(int x, int y, int z, string[] text)
+    public override void Read(NetworkStream stream)
     {
-        WorldPacket = true;
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.text = text;
-    }
-
-    public override void Read(DataInputStream stream)
-    {
-        x = stream.readInt();
-        y = stream.readShort();
-        z = stream.readInt();
+        x = stream.ReadInt();
+        y = stream.ReadShort();
+        z = stream.ReadInt();
         text = new string[4];
 
         for (int i = 0; i < 4; ++i)
         {
 
-            text[i] = ReadString(stream, 15);
+            text[i] = stream.ReadLongString(15);
         }
 
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        stream.writeInt(x);
-        stream.writeShort(y);
-        stream.writeInt(z);
+        stream.WriteInt(x);
+        stream.WriteShort((short)y);
+        stream.WriteInt(z);
 
         for (int i = 0; i < 4; ++i)
         {
-            WriteString(text[i], stream);
+            stream.WriteLongString(text[i]);
         }
 
     }

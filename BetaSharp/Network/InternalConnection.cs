@@ -1,3 +1,4 @@
+using System.Net;
 using BetaSharp.Network.Packets;
 using Microsoft.Extensions.Logging;
 
@@ -11,9 +12,9 @@ public class InternalConnection : Connection
 
     private readonly ILogger<InternalConnection> _logger = Log.Instance.For<InternalConnection>();
 
-    public InternalConnection(NetHandler? networkHandler, string name)
+    public InternalConnection(NetHandler? netHandler, string name)
     {
-        this.networkHandler = networkHandler;
+        this.netHandler = netHandler;
         Name = name;
     }
 
@@ -30,6 +31,7 @@ public class InternalConnection : Connection
 
             if (RemoteConnection != null && !RemoteConnection.closed)
             {
+                Interlocked.Increment(ref packet.UseCount);
                 RemoteConnection.ReceivePacket(packet);
             }
         }
@@ -37,37 +39,27 @@ public class InternalConnection : Connection
 
     protected void ReceivePacket(Packet packet)
     {
-        readQueue.add(packet);
+        readQueue.Enqueue(packet);
     }
 
     protected override void processPackets()
     {
-        if (networkHandler == null)
+        if (netHandler == null)
         {
             throw new Exception($"InternalConnection is not initialized");
         }
 
         int count = 0;
-        while (!readQueue.isEmpty())
+        while (readQueue.TryDequeue(out var packet))
         {
-            Packet packet = (Packet)readQueue.remove(0);
-            packet.Apply(networkHandler);
+            packet.Apply(netHandler);
+            packet.Return();
             count++;
         }
         if (count > 0)
         {
             // _logger.LogInformation($"[{Name}] Processed {count} packets");
         }
-    }
-
-    protected override bool write()
-    {
-        return false;
-    }
-
-    protected override bool read()
-    {
-        return false;
     }
 
     public override void disconnect(string disconnectedReason, params object[] disconnectReasonArgs)
@@ -105,21 +97,17 @@ public class InternalConnection : Connection
         disconnect("Disconnecting");
     }
 
-    public override void interrupt()
-    {
-    }
-
     public override void tick()
     {
         processPackets();
-        if (disconnected && readQueue.isEmpty())
+        if (disconnected && readQueue.IsEmpty)
         {
-            networkHandler?.onDisconnected(disconnectedReason, disconnectReasonArgs);
+            netHandler?.onDisconnected(disconnectedReason, disconnectReasonArgs);
         }
     }
 
-    public override java.net.SocketAddress? getAddress()
+    public override IPEndPoint getAddress()
     {
-        return new java.net.InetSocketAddress("127.0.0.1", 12345);
+        return new IPEndPoint(IPAddress.Parse("127.0.0.1"), 12345);
     }
 }

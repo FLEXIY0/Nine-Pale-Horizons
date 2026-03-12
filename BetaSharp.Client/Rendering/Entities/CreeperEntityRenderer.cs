@@ -1,8 +1,8 @@
 using BetaSharp.Client.Rendering.Core;
+using BetaSharp.Client.Rendering.Core.OpenGL;
 using BetaSharp.Client.Rendering.Entities.Models;
 using BetaSharp.Entities;
 using BetaSharp.Util.Maths;
-using Silk.NET.OpenGL.Legacy;
 
 namespace BetaSharp.Client.Rendering.Entities;
 
@@ -65,7 +65,7 @@ public class CreeperEntityRenderer : LivingEntityRenderer
 
     protected bool func_27006_a(EntityCreeper var1, int var2, float var3)
     {
-        if (var1.getPowered())
+        if (var1.Powered.Value)
         {
             if (var2 == 1)
             {

@@ -1,8 +1,8 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.Play;
 
-public class PlayerMovePacket : Packet
+public class PlayerMovePacket(PacketId id = PacketId.PlayerMove) : Packet(id)
 {
     public double x;
     public double y;
@@ -14,13 +14,19 @@ public class PlayerMovePacket : Packet
     public bool changePosition;
     public bool changeLook;
 
-    public PlayerMovePacket()
+    public static PlayerMovePacket Get(bool onGround)
     {
-    }
-
-    public PlayerMovePacket(bool onGround)
-    {
-        this.onGround = onGround;
+        var p = Get<PlayerMovePacket>(PacketId.PlayerMove);
+        p.x = 0;
+        p.y = 0;
+        p.z = 0;
+        p.eyeHeight = 0;
+        p.yaw = 0;
+        p.pitch = 0;
+        p.onGround = onGround;
+        p.changePosition = false;
+        p.changeLook = false;
+        return p;
     }
 
     public override void Apply(NetHandler handler)
@@ -28,14 +34,14 @@ public class PlayerMovePacket : Packet
         handler.onPlayerMove(this);
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
-        onGround = stream.read() != 0;
+        onGround = stream.ReadBoolean();
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        stream.write(onGround ? 1 : 0);
+        stream.WriteBoolean(onGround);
     }
 
     public override int Size()

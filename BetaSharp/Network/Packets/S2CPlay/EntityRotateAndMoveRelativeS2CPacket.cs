@@ -1,42 +1,45 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class EntityRotateAndMoveRelativeS2CPacket : EntityS2CPacket
+internal class EntityRotateAndMoveRelativeS2CPacket : EntityS2CPacket
 {
-    public EntityRotateAndMoveRelativeS2CPacket()
+    public EntityRotateAndMoveRelativeS2CPacket() : base(PacketId.EntityRotateAndMoveRelativeS2C)
     {
         rotate = true;
     }
 
-    public EntityRotateAndMoveRelativeS2CPacket(int entityId, byte deltaX, byte deltaY, byte deltaZ, byte yaw, byte pitch) : base(entityId)
+    public static EntityRotateAndMoveRelativeS2CPacket Get(int entityId, byte deltaX, byte deltaY, byte deltaZ, byte yaw, byte pitch)
     {
-        this.deltaX = (sbyte)deltaX;
-        this.deltaY = (sbyte)deltaY;
-        this.deltaZ = (sbyte)deltaZ;
-        this.yaw = (sbyte)yaw;
-        this.pitch = (sbyte)pitch;
-        rotate = true;
+        var p = Get<EntityRotateAndMoveRelativeS2CPacket>(PacketId.EntityRotateAndMoveRelativeS2C);
+        p.EntityId = entityId;
+        p.deltaX = (sbyte)deltaX;
+        p.deltaY = (sbyte)deltaY;
+        p.deltaZ = (sbyte)deltaZ;
+        p.yaw = (sbyte)yaw;
+        p.pitch = (sbyte)pitch;
+        p.rotate = true;
+        return p;
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
         base.Read(stream);
-        deltaX = (sbyte)stream.readByte();
-        deltaY = (sbyte)stream.readByte();
-        deltaZ = (sbyte)stream.readByte();
-        yaw = (sbyte)stream.readByte();
-        pitch = (sbyte)stream.readByte();
+        deltaX = (sbyte)stream.ReadByte();
+        deltaY = (sbyte)stream.ReadByte();
+        deltaZ = (sbyte)stream.ReadByte();
+        yaw = (sbyte)stream.ReadByte();
+        pitch = (sbyte)stream.ReadByte();
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
         base.Write(stream);
-        stream.writeByte(deltaX);
-        stream.writeByte(deltaY);
-        stream.writeByte(deltaZ);
-        stream.writeByte(yaw);
-        stream.writeByte(pitch);
+        stream.WriteByte((byte)deltaX);
+        stream.WriteByte((byte)deltaY);
+        stream.WriteByte((byte)deltaZ);
+        stream.WriteByte((byte)yaw);
+        stream.WriteByte((byte)pitch);
     }
 
     public override int Size()

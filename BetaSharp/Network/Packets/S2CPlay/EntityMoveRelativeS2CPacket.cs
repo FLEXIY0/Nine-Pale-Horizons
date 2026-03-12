@@ -1,34 +1,37 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class EntityMoveRelativeS2CPacket : EntityS2CPacket
+internal class EntityMoveRelativeS2CPacket() : EntityS2CPacket(PacketId.EntityMoveRelativeS2C)
 {
-    public EntityMoveRelativeS2CPacket()
+
+    public static EntityMoveRelativeS2CPacket Get(int entityId, byte deltaX, byte deltaY, byte deltaZ)
     {
+        var p = Get<EntityMoveRelativeS2CPacket>(PacketId.EntityMoveRelativeS2C);
+        p.EntityId = entityId;
+        p.deltaX = (sbyte)deltaX;
+        p.deltaY = (sbyte)deltaY;
+        p.deltaZ = (sbyte)deltaZ;
+        p.yaw = 0;
+        p.pitch = 0;
+        p.rotate = false;
+        return p;
     }
 
-    public EntityMoveRelativeS2CPacket(int entityId, byte deltaX, byte deltaY, byte deltaZ) : base(entityId)
-    {
-        this.deltaX = (sbyte)deltaX;
-        this.deltaY = (sbyte)deltaY;
-        this.deltaZ = (sbyte)deltaZ;
-    }
-
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
         base.Read(stream);
-        deltaX = (sbyte)stream.readByte();
-        deltaY = (sbyte)stream.readByte();
-        deltaZ = (sbyte)stream.readByte();
+        deltaX = (sbyte)stream.ReadByte();
+        deltaY = (sbyte)stream.ReadByte();
+        deltaZ = (sbyte)stream.ReadByte();
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
         base.Write(stream);
-        stream.writeByte(deltaX);
-        stream.writeByte(deltaY);
-        stream.writeByte(deltaZ);
+        stream.WriteByte((byte)deltaX);
+        stream.WriteByte((byte)deltaY);
+        stream.WriteByte((byte)deltaZ);
     }
 
     public override int Size()

@@ -1,33 +1,39 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class EntityRotateS2CPacket : EntityS2CPacket
+internal class EntityRotateS2CPacket : EntityS2CPacket
 {
-    public EntityRotateS2CPacket()
+    public EntityRotateS2CPacket() : base(PacketId.EntityRotateS2C)
     {
         rotate = true;
     }
 
-    public EntityRotateS2CPacket(int entityId, byte yaw, byte pitch) : base(entityId)
+    public static EntityRotateS2CPacket Get(int entityId, byte yaw, byte pitch)
     {
-        this.yaw = (sbyte)yaw;
-        this.pitch = (sbyte)pitch;
-        rotate = true;
+        var p = Get<EntityRotateS2CPacket>(PacketId.EntityRotateS2C);
+        p.EntityId = entityId;
+        p.deltaX = 0;
+        p.deltaY = 0;
+        p.deltaZ = 0;
+        p.yaw = (sbyte)yaw;
+        p.pitch = (sbyte)pitch;
+        p.rotate = true;
+        return p;
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Read(NetworkStream stream)
     {
         base.Read(stream);
-        yaw = (sbyte)stream.readByte();
-        pitch = (sbyte)stream.readByte();
+        yaw = (sbyte)stream.ReadByte();
+        pitch = (sbyte)stream.ReadByte();
     }
 
-    public override void Write(DataOutputStream stream)
+    public override void Write(NetworkStream stream)
     {
         base.Write(stream);
-        stream.writeByte(yaw);
-        stream.writeByte(pitch);
+        stream.WriteByte((byte)yaw);
+        stream.WriteByte((byte)pitch);
     }
 
     public override int Size()

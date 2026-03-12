@@ -1,15 +1,19 @@
 namespace BetaSharp.Server.Internal;
 
-public class InternalServerConfiguration : IServerConfiguration
+internal class InternalServerConfiguration : IServerConfiguration
 {
     private string levelName;
+    private string levelType;
     private string seed;
+    private string levelOptions;
     private int viewDistance;
 
-    public InternalServerConfiguration(string levelName, string seed, int viewDistance)
+    public InternalServerConfiguration(string levelName, string levelType, string seed, string levelOptions, int viewDistance)
     {
         this.levelName = levelName;
+        this.levelType = levelType;
         this.seed = seed;
+        this.levelOptions = levelOptions;
         this.viewDistance = viewDistance;
     }
 
@@ -33,9 +37,19 @@ public class InternalServerConfiguration : IServerConfiguration
         return levelName;
     }
 
+    public string GetLevelType(string fallback)
+    {
+        return levelType ?? fallback;
+    }
+
     public string GetLevelSeed(string fallback)
     {
         return seed;
+    }
+
+    public string GetLevelOptions(string fallback)
+    {
+        return levelOptions ?? fallback;
     }
 
     public int GetMaxPlayers(int fallback)
@@ -73,6 +87,11 @@ public class InternalServerConfiguration : IServerConfiguration
         return "";
     }
 
+    public bool GetDualStack(bool fallback)
+    {
+        return false;
+    }
+
     public int GetServerPort(int fallback)
     {
         return 25565;
@@ -96,6 +115,11 @@ public class InternalServerConfiguration : IServerConfiguration
     public bool GetWhiteList(bool fallback)
     {
         return false;
+    }
+
+    public int GetSpawnRegionSize(int fallback)
+    {
+        return fallback;
     }
 
     public void Save()

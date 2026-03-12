@@ -13,7 +13,6 @@ using BetaSharp.Server.Internal;
 using BetaSharp.Util;
 using BetaSharp.Util.Maths;
 using BetaSharp.Worlds;
-using java.util;
 using Microsoft.Extensions.Logging;
 
 namespace BetaSharp.Server.Network;
@@ -22,7 +21,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
 {
     public Connection connection;
     public bool disconnected;
-    private MinecraftServer server;
+    private BetaSharpServer server;
     private ServerPlayerEntity player;
     private int ticks;
     private int lastKeepAliveTime;
@@ -32,11 +31,11 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
     private double teleportTargetY;
     private double teleportTargetZ;
     private bool teleported = true;
-    private Dictionary<int, short> transactions = new ();
+    private Dictionary<int, short> transactions = new();
 
     private readonly ILogger<ServerPlayNetworkHandler> _logger = Log.Instance.For<ServerPlayNetworkHandler>();
 
-    public ServerPlayNetworkHandler(MinecraftServer server, Connection connection, ServerPlayerEntity player)
+    public ServerPlayNetworkHandler(BetaSharpServer server, Connection connection, ServerPlayerEntity player)
     {
         this.server = server;
         this.connection = connection;
@@ -49,27 +48,29 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
     {
         moved = false;
         connection.tick();
-        if (ticks - lastKeepAliveTime > 20)
+        if (ticks++ - lastKeepAliveTime > 20)
         {
-            sendPacket(new KeepAlivePacket());
+            sendPacket(KeepAlivePacket.Get());
         }
     }
 
     public void disconnect(string reason)
     {
         player.onDisconnect();
-        sendPacket(new DisconnectPacket(reason));
+        sendPacket(DisconnectPacket.Get(reason));
         connection.disconnect();
-        server.playerManager.sendToAll(new ChatMessagePacket("§e" + player.name + " left the game."));
         server.playerManager.disconnect(player);
+        server.playerManager.sendToAll(PlayerConnectionUpdateS2CPacket.Get(
+            player.id,
+            PlayerConnectionUpdateS2CPacket.ConnectionUpdateType.Leave,
+            player.name
+        ));
+        server.playerManager.sendToAll(ChatMessagePacket.Get("§e" + player.name + " left the game."));
         disconnected = true;
     }
 
 
-    public override void onPlayerInput(PlayerInputC2SPacket packet)
-    {
-        player.updateInput(packet.getSideways(), packet.getForward(), packet.isJumping(), packet.isSneaking(), packet.getPitch(), packet.getYaw());
-    }
+    public override void onPlayerInput(PlayerInputC2SPacket packet) => player.updateInput(packet);
 
     public override void onPlayerMove(PlayerMovePacket packet)
     {
@@ -167,7 +168,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
                     return;
                 }
 
-                if (java.lang.Math.abs(packet.x) > 3.2E7 || java.lang.Math.abs(packet.z) > 3.2E7)
+                if (Math.Abs(packet.x) > 3.2E7 || Math.Abs(packet.z) > 3.2E7)
                 {
                     disconnect("Illegal position");
                     return;
@@ -200,7 +201,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
             }
 
             float var21 = (1 / 16f);
-            bool var22 = var2.getEntityCollisions(player, player.boundingBox.Contract(var21, var21, var21)).Count == 0;
+            bool var22 = var2.GetEntityCollisions(player, player.boundingBox.Contract(var21, var21, var21)).Count == 0;
             player.move(var32, var15, var17);
             var32 = var5 - player.x;
             var15 = var7 - player.y;
@@ -221,7 +222,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
             }
 
             player.setPositionAndAngles(var5, var7, var9, var11, var12);
-            bool var24 = var2.getEntityCollisions(player, player.boundingBox.Contract(var21, var21, var21)).Count == 0;
+            bool var24 = var2.GetEntityCollisions(player, player.boundingBox.Contract(var21, var21, var21)).Count == 0;
             if (var22 && (var23 || !var24) && !player.isSleeping())
             {
                 teleport(teleportTargetX, teleportTargetY, teleportTargetZ, var11, var12);
@@ -257,7 +258,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
         teleportTargetY = y;
         teleportTargetZ = z;
         player.setPositionAndAngles(x, y, z, yaw, pitch);
-        player.networkHandler.sendPacket(new PlayerMoveFullPacket(x, y + 1.62F, y, z, yaw, pitch, false));
+        player.networkHandler.sendPacket(PlayerMoveFullPacket.Get(x, y + 1.62F, y, z, yaw, pitch, false));
     }
 
 
@@ -309,7 +310,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
             {
                 if (var20 <= 16 && !var3)
                 {
-                    player.networkHandler.sendPacket(new BlockUpdateS2CPacket(var5, var6, var7, var2));
+                    player.networkHandler.sendPacket(BlockUpdateS2CPacket.Get(var5, var6, var7, var2));
                 }
                 else
                 {
@@ -321,7 +322,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
                 player.interactionManager.continueMining(var5, var6, var7);
                 if (var2.getBlockId(var5, var6, var7) != 0)
                 {
-                    player.networkHandler.sendPacket(new BlockUpdateS2CPacket(var5, var6, var7, var2));
+                    player.networkHandler.sendPacket(BlockUpdateS2CPacket.Get(var5, var6, var7, var2));
                 }
             }
             else if (packet.action == 3)
@@ -332,7 +333,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
                 double var17 = var11 * var11 + var13 * var13 + var15 * var15;
                 if (var17 < 256.0)
                 {
-                    player.networkHandler.sendPacket(new BlockUpdateS2CPacket(var5, var6, var7, var2));
+                    player.networkHandler.sendPacket(BlockUpdateS2CPacket.Get(var5, var6, var7, var2));
                 }
             }
 
@@ -373,7 +374,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
                 player.interactionManager.interactBlock(player, var2, var3, var5, var6, var7, var8);
             }
 
-            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(var5, var6, var7, var2));
+            player.networkHandler.sendPacket(BlockUpdateS2CPacket.Get(var5, var6, var7, var2));
             if (var8 == 0)
             {
                 var6--;
@@ -404,7 +405,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
                 var5++;
             }
 
-            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(var5, var6, var7, var2));
+            player.networkHandler.sendPacket(BlockUpdateS2CPacket.Get(var5, var6, var7, var2));
         }
 
         var3 = player.inventory.getSelectedItem();
@@ -415,12 +416,12 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
 
         player.skipPacketSlotUpdates = true;
         player.inventory.main[player.inventory.selectedSlot] = ItemStack.clone(player.inventory.main[player.inventory.selectedSlot]);
-        Slot var13 = player.currentScreenHandler.getSlot(player.inventory, player.inventory.selectedSlot);
-        player.currentScreenHandler.sendContentUpdates();
+        Slot var13 = player.currentScreenHandler.GetSlot(player.inventory, player.inventory.selectedSlot);
+        player.currentScreenHandler.SendContentUpdates();
         player.skipPacketSlotUpdates = false;
         if (!ItemStack.areEqual(player.inventory.getSelectedItem(), packet.stack))
         {
-            sendPacket(new ScreenHandlerSlotUpdateS2CPacket(player.currentScreenHandler.syncId, var13.id, player.inventory.getSelectedItem()));
+            sendPacket(ScreenHandlerSlotUpdateS2CPacket.Get(player.currentScreenHandler.SyncId, var13.id, player.inventory.getSelectedItem()));
         }
 
         var2.bypassSpawnProtection = false;
@@ -429,8 +430,13 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
     public override void onDisconnected(string reason, object[]? objects)
     {
         _logger.LogInformation($"{player.name} lost connection: {reason}");
-        server.playerManager.sendToAll(new ChatMessagePacket("§e" + player.name + " left the game."));
         server.playerManager.disconnect(player);
+        server.playerManager.sendToAll(PlayerConnectionUpdateS2CPacket.Get(
+            player.id,
+            PlayerConnectionUpdateS2CPacket.ConnectionUpdateType.Leave,
+            player.name
+        ));
+        server.playerManager.sendToAll(ChatMessagePacket.Get("§e" + player.name + " left the game."));
         disconnected = true;
     }
 
@@ -450,6 +456,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
     {
         if (packet.selectedSlot >= 0 && packet.selectedSlot <= InventoryPlayer.getHotbarSize())
         {
+            player.interactionManager.UpdateMiningTool();
             player.inventory.selectedSlot = packet.selectedSlot;
         }
         else
@@ -477,7 +484,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
                     continue;
                 }
 
-                if (ChatAllowedCharacters.allowedCharacters.IndexOf(var2[var3]) < 0)
+                if (!ChatAllowedCharacters.IsAllowedCharacter(var2[var3]))
                 {
                     disconnect("Illegal characters in chat");
                     return;
@@ -492,7 +499,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
             {
                 var2 = "<" + player.name + "> " + var2;
                 _logger.LogInformation(var2);
-                server.playerManager.sendToAll(new ChatMessagePacket(var2));
+                server.playerManager.sendToAll(ChatMessagePacket.Get(var2));
             }
         }
     }
@@ -503,7 +510,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
         {
             string emote = "* " + player.name + " " + message[message.IndexOf(" ")..].Trim();
             _logger.LogInformation(emote);
-            server.playerManager.sendToAll(new ChatMessagePacket(emote));
+            server.playerManager.sendToAll(ChatMessagePacket.Get(emote));
         }
         else if (server is InternalServer || server.playerManager.isOperator(player.name))
         {
@@ -515,7 +522,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
         {
             string commandText = message[1..];
             _logger.LogInformation($"{player.name} tried command: {commandText}");
-            sendPacket(new ChatMessagePacket("§cYou do not have permission to use this command."));
+            sendPacket(ChatMessagePacket.Get("§cYou do not have permission to use this command."));
         }
     }
 
@@ -556,7 +563,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
 
     public void SendMessage(string message)
     {
-        sendPacket(new ChatMessagePacket("§7" + message));
+        sendPacket(ChatMessagePacket.Get("§7" + message));
     }
 
     public string GetName()
@@ -596,30 +603,30 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
 
     public override void onClickSlot(ClickSlotC2SPacket packet)
     {
-        if (player.currentScreenHandler.syncId == packet.syncId && player.currentScreenHandler.canOpen(player))
+        if (player.currentScreenHandler.SyncId == packet.syncId && player.currentScreenHandler.canOpen(player))
         {
             ItemStack var2 = player.currentScreenHandler.onSlotClick(packet.slot, packet.button, packet.holdingShift, player);
             if (ItemStack.areEqual(packet.stack, var2))
             {
-                player.networkHandler.sendPacket(new ScreenHandlerAcknowledgementPacket(packet.syncId, packet.actionType, true));
+                player.networkHandler.sendPacket(ScreenHandlerAcknowledgementPacket.Get(packet.syncId, packet.actionType, true));
                 player.skipPacketSlotUpdates = true;
-                player.currentScreenHandler.sendContentUpdates();
+                player.currentScreenHandler.SendContentUpdates();
                 player.updateCursorStack();
                 player.skipPacketSlotUpdates = false;
             }
             else
             {
                 // should something be done adding fails?
-                transactions.TryAdd(player.currentScreenHandler.syncId, packet.actionType);
-                player.networkHandler.sendPacket(new ScreenHandlerAcknowledgementPacket(packet.syncId, packet.actionType, false));
+                transactions.TryAdd(player.currentScreenHandler.SyncId, packet.actionType);
+                player.networkHandler.sendPacket(ScreenHandlerAcknowledgementPacket.Get(packet.syncId, packet.actionType, false));
                 player.currentScreenHandler.updatePlayerList(player, false);
 
-                int size = player.currentScreenHandler.slots.size();
-                ArrayList var3 = new ArrayList(size);
+                int size = player.currentScreenHandler.Slots.Count;
+                List<ItemStack> var3 = new List<ItemStack>(size);
 
                 for (int i = 0; i < size; i++)
                 {
-                    var3.add(((Slot)player.currentScreenHandler.slots.get(i)).getStack());
+                    var3.Add(((Slot)player.currentScreenHandler.Slots[i]).getStack());
                 }
 
                 player.onContentsUpdate(player.currentScreenHandler, var3);
@@ -629,9 +636,9 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
 
     public override void onScreenHandlerAcknowledgement(ScreenHandlerAcknowledgementPacket packet)
     {
-        if (transactions.TryGetValue(player.currentScreenHandler.syncId, out short value)
+        if (transactions.TryGetValue(player.currentScreenHandler.SyncId, out short value)
             && packet.actionType == value
-            && player.currentScreenHandler.syncId == packet.syncId
+            && player.currentScreenHandler.SyncId == packet.syncId
             && !player.currentScreenHandler.canOpen(player))
         {
             player.currentScreenHandler.updatePlayerList(player, true);
@@ -664,7 +671,7 @@ public class ServerPlayNetworkHandler : NetHandler, CommandOutput
                 {
                     for (int var6 = 0; var6 < packet.text[var9].Length; var6++)
                     {
-                        if (ChatAllowedCharacters.allowedCharacters.IndexOf(packet.text[var9][var6]) < 0)
+                        if (!ChatAllowedCharacters.IsAllowedCharacter(packet.text[var9][var6]))
                         {
                             var5 = false;
                         }

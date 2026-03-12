@@ -2,7 +2,7 @@ using BetaSharp.Entities;
 
 namespace BetaSharp.Items;
 
-public class ItemSaddle : Item
+internal class ItemSaddle : Item
 {
 
     public ItemSaddle(int id) : base(id)
@@ -15,9 +15,9 @@ public class ItemSaddle : Item
         if (entityLiving is EntityPig)
         {
             EntityPig pig = (EntityPig)entityLiving;
-            if (!pig.getSaddled())
+            if (!pig.Saddled.Value)
             {
-                pig.setSaddled(true);
+                pig.Saddled.Value = true;
                 --itemStack.count;
             }
         }

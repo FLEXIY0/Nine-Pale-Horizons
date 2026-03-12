@@ -1,10 +1,10 @@
+using System.IO.Compression;
+using System.Net.Sockets;
 using BetaSharp.Worlds;
-using java.io;
-using java.util.zip;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class ChunkDataS2CPacket : Packet
+public class ChunkDataS2CPacket() : Packet(PacketId.ChunkDataS2C)
 {
     public int x;
     public int y;
@@ -16,79 +16,60 @@ public class ChunkDataS2CPacket : Packet
     private int chunkDataSize;
     public byte[] rawData;
 
-    public ChunkDataS2CPacket()
+    public static ChunkDataS2CPacket Get(int x, int y, int z, int sizeX, int sizeY, int sizeZ, World world)
     {
-        WorldPacket = true;
+        var p = Get<ChunkDataS2CPacket>(PacketId.ChunkDataS2C);
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.sizeX = sizeX;
+        p.sizeY = sizeY;
+        p.sizeZ = sizeZ;
+        p.rawData = world.GetChunkData(x, y, z, sizeX, sizeY, sizeZ);
+
+        using var output = new MemoryStream(sizeX * sizeY * sizeZ * 5 / 2);
+        using var stream = new ZLibStream(output, CompressionLevel.Optimal);
+
+        stream.Write(p.rawData);
+        stream.Flush();
+
+        p.chunkData = output.GetBuffer();
+        p.chunkDataSize = (int)output.Position;
+
+        return p;
     }
 
-    public ChunkDataS2CPacket(int x, int y, int z, int sizeX, int sizeY, int sizeZ, World world)
+    public override void Read(NetworkStream stream)
     {
-        WorldPacket = true;
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.sizeX = sizeX;
-        this.sizeY = sizeY;
-        this.sizeZ = sizeZ;
-        byte[] chunkData = world.GetChunkData(x, y, z, sizeX, sizeY, sizeZ);
-        rawData = chunkData;
-        Deflater deflater = new(1);
+        x = stream.ReadInt();
+        y = stream.ReadShort();
+        z = stream.ReadInt();
+        sizeX = stream.ReadByte() + 1;
+        sizeY = stream.ReadByte() + 1;
+        sizeZ = stream.ReadByte() + 1;
+        chunkDataSize = stream.ReadInt();
 
-        try
-        {
-            deflater.setInput(chunkData);
-            deflater.finish();
-            this.chunkData = new byte[sizeX * sizeY * sizeZ * 5 / 2];
-            chunkDataSize = deflater.deflate(this.chunkData);
-        }
-        finally
-        {
-            deflater.end();
-        }
+        byte[] buffer = new byte[chunkDataSize];
+        stream.ReadExactly(buffer);
+
+        using var output = new MemoryStream(sizeX * sizeY * sizeZ * 5 / 2);
+        using var decompressor = new ZLibStream(new MemoryStream(buffer), CompressionMode.Decompress);
+
+        decompressor.CopyTo(output);
+
+        chunkData = output.GetBuffer();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        x = stream.readInt();
-        y = stream.readShort();
-        z = stream.readInt();
-        sizeX = stream.read() + 1;
-        sizeY = stream.read() + 1;
-        sizeZ = stream.read() + 1;
-        chunkDataSize = stream.readInt();
-        byte[]
-            chunkData = new byte[chunkDataSize];
-        stream.readFully(chunkData);
-
-        this.chunkData = new byte[sizeX * sizeY * sizeZ * 5 / 2];
-        Inflater inflater = new();
-        inflater.setInput(chunkData);
-
-        try
-        {
-            inflater.inflate(this.chunkData);
-        }
-        catch (DataFormatException ex)
-        {
-            throw new java.io.IOException("Bad compressed data format");
-        }
-        finally
-        {
-            inflater.end();
-        }
-
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(x);
-        stream.writeShort(y);
-        stream.writeInt(z);
-        stream.write(sizeX - 1);
-        stream.write(sizeY - 1);
-        stream.write(sizeZ - 1);
-        stream.writeInt(chunkDataSize);
-        stream.write(chunkData, 0, chunkDataSize);
+        stream.WriteInt(x);
+        stream.WriteShort((short)y);
+        stream.WriteInt(z);
+        stream.WriteByte((byte)(sizeX - 1));
+        stream.WriteByte((byte)(sizeY - 1));
+        stream.WriteByte((byte)(sizeZ - 1));
+        stream.WriteInt(chunkDataSize);
+        stream.Write(chunkData, 0, chunkDataSize);
     }
 
     public override void Apply(NetHandler handler)

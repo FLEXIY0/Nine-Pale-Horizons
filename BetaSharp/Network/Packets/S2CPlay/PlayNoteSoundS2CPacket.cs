@@ -1,8 +1,8 @@
-using java.io;
+using System.Net.Sockets;
 
 namespace BetaSharp.Network.Packets.S2CPlay;
 
-public class PlayNoteSoundS2CPacket : Packet
+public class PlayNoteSoundS2CPacket() : Packet(PacketId.PlayNoteSoundS2C)
 {
     public int xLocation;
     public int yLocation;
@@ -10,35 +10,33 @@ public class PlayNoteSoundS2CPacket : Packet
     public int instrumentType;
     public int pitch;
 
-    public PlayNoteSoundS2CPacket()
+    public static PlayNoteSoundS2CPacket Get(int x, int y, int z, int instrument, int pitch)
     {
+        var p = Get<PlayNoteSoundS2CPacket>(PacketId.PlayNoteSoundS2C);
+        p.xLocation = x;
+        p.yLocation = y;
+        p.zLocation = z;
+        p.instrumentType = instrument;
+        p.pitch = pitch;
+        return p;
     }
 
-    public PlayNoteSoundS2CPacket(int x, int y, int z, int instrument, int pitch)
+    public override void Read(NetworkStream stream)
     {
-        xLocation = x;
-        yLocation = y;
-        zLocation = z;
-        instrumentType = instrument;
-        this.pitch = pitch;
+        xLocation = stream.ReadInt();
+        yLocation = stream.ReadShort();
+        zLocation = stream.ReadInt();
+        instrumentType = stream.ReadByte();
+        pitch = stream.ReadByte();
     }
 
-    public override void Read(DataInputStream stream)
+    public override void Write(NetworkStream stream)
     {
-        xLocation = stream.readInt();
-        yLocation = stream.readShort();
-        zLocation = stream.readInt();
-        instrumentType = stream.read();
-        pitch = stream.read();
-    }
-
-    public override void Write(DataOutputStream stream)
-    {
-        stream.writeInt(xLocation);
-        stream.writeShort(yLocation);
-        stream.writeInt(zLocation);
-        stream.write(instrumentType);
-        stream.write(pitch);
+        stream.WriteInt(xLocation);
+        stream.WriteShort((short)yLocation);
+        stream.WriteInt(zLocation);
+        stream.WriteByte((byte)instrumentType);
+        stream.WriteByte((byte)pitch);
     }
 
     public override void Apply(NetHandler handler)
