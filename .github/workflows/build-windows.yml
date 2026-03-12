@@ -4,6 +4,8 @@ on:
     push:
         tags:
             - 'v*'
+        branches:
+            - 'claude/**'
     workflow_dispatch:
 
 jobs:
@@ -39,7 +41,6 @@ jobs:
                     --configuration Release
                     --runtime win-x64
                     --self-contained
-                    --no-restore
                     --output ./output
 
             -   name: Upload artifact

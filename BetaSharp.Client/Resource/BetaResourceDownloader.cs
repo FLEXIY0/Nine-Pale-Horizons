@@ -115,7 +115,7 @@ public class BetaResourceDownloader : IResourceLoader, IDisposable
     private static List<ResourceEntry> ParseResourceXml(string xmlContent)
     {
         var resources = new List<ResourceEntry>();
-        var doc = new XmlDocument();
+        var doc = new XmlDocument() { XmlResolver = null };
         doc.LoadXml(xmlContent);
 
         XmlNodeList contents = doc.GetElementsByTagName("Contents");
